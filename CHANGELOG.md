@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+- Corretto: il calendario chiedeva la disponibilità fino al 2101 e mostrava "Non riusciamo a leggere la disponibilità" (WordPress passa i numeri della configurazione come testo). Stesso problema evitato anche nel modulo classico.
+- Corretto: con la disponibilità non leggibile la barra in basso restava su "Carico la disponibilità…".
+
 ## 0.5.1
 - Corretto: con LU3G Hub le schede Prenotazioni, Impostazioni e Registro rispondevano "Non hai il permesso di accedere a questa pagina". Ora sono registrate come pagine nascoste e il menu LU3G resta aperto e evidenziato.
 

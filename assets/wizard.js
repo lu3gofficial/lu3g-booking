@@ -39,7 +39,7 @@
 	}
 	function addDays( ymd, n ) {
 		var d = toDate( ymd );
-		d.setUTCDate( d.getUTCDate() + n );
+		d.setUTCDate( d.getUTCDate() + Number( n ) );
 		return d.toISOString().slice( 0, 10 );
 	}
 	function shiftMonth( ymd, n ) {
@@ -231,7 +231,7 @@
 			c = {};
 		}
 		var today = cfg.today || new Date().toISOString().slice( 0, 10 );
-		var lastDay = addDays( today, cfg.maxDays || 395 );
+		var lastDay = addDays( today, parseInt( cfg.maxDays, 10 ) || 395 ); // wp_localize_script passa i numeri come testo
 		var currency = c.currency || 'EUR';
 		var providers = c.providers || [];
 		var maxG = Math.max( 1, parseInt( c.max, 10 ) || 10 );
@@ -277,7 +277,7 @@
 		}
 		function minFor( arrival ) {
 			var m = st.minimum && st.minimum[ arrival ];
-			return Math.max( 1, parseInt( m, 10 ) || cfg.minNights || 1 );
+			return Math.max( 1, parseInt( m, 10 ) || parseInt( cfg.minNights, 10 ) || 1 );
 		}
 		function rangeFree( a, b ) {
 			for ( var d = a; d < b; d = addDays( d, 1 ) ) {
@@ -437,6 +437,8 @@
 			} else if ( s === 0 ) {
 				if ( st.loading ) {
 					msg = T.loading;
+				} else if ( st.availError ) {
+					msg = '';
 				} else if ( ! st.arrival ) {
 					msg = T.needDates;
 				} else if ( ! st.departure ) {
@@ -651,6 +653,7 @@
 					}() )
 				], c.admin && st.quoteError.server ? sf( T.adminNote, st.quoteError.server ) : '' ) );
 				setHint( '' );
+				updateFoot();
 				return;
 			}
 			if ( st.availError ) {
@@ -660,6 +663,7 @@
 				} );
 				cal.appendChild( stateBox( 'calendar', T.availErrTitle, T.availErrText, [ retry, c.contact ? linkBtn( T.contactUs, c.contact ) : null ] ) );
 				setHint( '' );
+				updateFoot();
 				return;
 			}
 

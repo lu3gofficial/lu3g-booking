@@ -99,8 +99,8 @@
 		var dateDep = root.querySelector( '[data-role="departure"] .lu3g-bk__date-value' );
 
 		var today = cfg.today;
-		var lastDay = addDays( today, cfg.maxDays || 395 );
-		var minNights = cfg.minNights || 1;
+		var lastDay = addDays( today, parseInt( cfg.maxDays, 10 ) || 395 );
+		var minNights = parseInt( cfg.minNights, 10 ) || 1;
 		var state = {
 			arrival: '',
 			departure: '',
