@@ -1,0 +1,468 @@
+<?php
+/**
+ * Cuore del flusso di prenotazione.
+ *
+ * Stati di una prenotazione (colonna status):
+ *   hold        date bloccate, in attesa di pagamento (scade dopo hold_minutes)
+ *   pagata      pagamento riuscito, conferma nel channel manager non ancora riuscita (si riprova a tempo)
+ *   confermata  pagata e confermata nel channel manager
+ *   scaduta     tempo scaduto senza pagamento: date rilasciate
+ *   annullata   pagamento annullato o fallito: date rilasciate
+ *   rimborsata  pagamento arrivato quando le date non erano più disponibili: rimborso automatico
+ *
+ * Difese contro la doppia prenotazione:
+ *  1. vincolo UNIQUE (dimora, notte) nel database: due richieste simultanee, una sola passa;
+ *  2. controllo in tempo reale nel channel manager prima del blocco;
+ *  3. blocco creato anche nel channel manager, che chiude le date su Booking.com e Airbnb.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class LU3G_Booking_Bookings {
+
+	const ACTIVE = array( 'hold', 'pagata', 'confermata' );
+
+	/* ---------- Lettura ---------- */
+
+	public static function get( int $id ): ?array {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . LU3G_Booking_DB::table( 'bookings' ) . ' WHERE id = %d', $id ), ARRAY_A );
+		return $row ?: null;
+	}
+
+	public static function get_by_token( string $token ): ?array {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . LU3G_Booking_DB::table( 'bookings' ) . ' WHERE token = %s', $token ), ARRAY_A );
+		return $row ?: null;
+	}
+
+	public static function get_by_provider_ref( string $ref ): ?array {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . LU3G_Booking_DB::table( 'bookings' ) . ' WHERE provider_ref = %s', $ref ), ARRAY_A );
+		return $row ?: null;
+	}
+
+	/** ID delle dimore pubblicate. */
+	public static function dimore_ids(): array {
+		return get_posts( array(
+			'post_type'      => LU3G_Booking_Settings::get( 'post_type' ),
+			'post_status'    => 'publish',
+			'fields'         => 'ids',
+			'posts_per_page' => 50,
+		) );
+	}
+
+	/**
+	 * Notti non disponibili per il calendario: prenotazioni del sito + channel manager.
+	 * @return string[]|WP_Error
+	 */
+	public static function unavailable_nights( int $dimora_id, string $from, string $to ) {
+		global $wpdb;
+		$local = $wpdb->get_col( $wpdb->prepare(
+			'SELECT n.night FROM ' . LU3G_Booking_DB::table( 'hold_nights' ) . ' n
+			 JOIN ' . LU3G_Booking_DB::table( 'bookings' ) . ' b ON b.id = n.booking_id
+			 WHERE n.dimora_id = %d AND n.night BETWEEN %s AND %s',
+			$dimora_id,
+			$from,
+			$to
+		) );
+		$remote = lu3g_booking_channel()->unavailable_nights( $dimora_id, $from, $to );
+		if ( is_wp_error( $remote ) ) {
+			return $remote;
+		}
+		$all = array_unique( array_merge( $local, $remote ) );
+		sort( $all );
+		return array_values( $all );
+	}
+
+	/* ---------- Validazione ---------- */
+
+	/**
+	 * @return array|WP_Error dati puliti: dimora_id, arrival, departure, guests
+	 */
+	public static function validate_stay( array $in ) {
+		$dimora_id = absint( $in['dimora'] ?? 0 );
+		if ( ! $dimora_id || get_post_type( $dimora_id ) !== LU3G_Booking_Settings::get( 'post_type' ) || get_post_status( $dimora_id ) !== 'publish' ) {
+			return new WP_Error( 'lu3g_dimora', 'Dimora non valida.' );
+		}
+		if ( LU3G_Booking_Settings::unavailable( $dimora_id ) ) {
+			return new WP_Error( 'lu3g_non_disponibile', __( 'Al momento questo alloggio non è prenotabile.', 'lu3g-booking' ) );
+		}
+		$arrival   = (string) ( $in['arrivo'] ?? '' );
+		$departure = (string) ( $in['partenza'] ?? '' );
+		foreach ( array( $arrival, $departure ) as $d ) {
+			$dt = DateTimeImmutable::createFromFormat( '!Y-m-d', $d, new DateTimeZone( 'UTC' ) );
+			if ( ! $dt || $dt->format( 'Y-m-d' ) !== $d ) {
+				return new WP_Error( 'lu3g_date', 'Date non valide.' );
+			}
+		}
+		$today  = wp_date( 'Y-m-d' );
+		$nights = LU3G_Booking_Pricing::nights( $arrival, $departure );
+		$s      = LU3G_Booking_Settings::all();
+		if ( $arrival < $today ) {
+			return new WP_Error( 'lu3g_date', 'La data di arrivo è già passata.' );
+		}
+		if ( $departure <= $arrival ) {
+			return new WP_Error( 'lu3g_date', 'La partenza deve essere dopo l\'arrivo.' );
+		}
+		if ( $nights < (int) $s['min_nights'] ) {
+			return new WP_Error( 'lu3g_date', sprintf( 'Il soggiorno minimo è di %d notti.', (int) $s['min_nights'] ) );
+		}
+		if ( $arrival > wp_date( 'Y-m-d', time() + (int) $s['max_days_ahead'] * DAY_IN_SECONDS ) ) {
+			return new WP_Error( 'lu3g_date', 'Date troppo lontane: contattaci per questo periodo.' );
+		}
+		$guests = absint( $in['ospiti'] ?? 0 );
+		$max    = absint( get_post_meta( $dimora_id, LU3G_Booking_Settings::meta( 'guests' ), true ) ) ?: 10;
+		if ( $guests < 1 || $guests > $max ) {
+			return new WP_Error( 'lu3g_ospiti', sprintf( 'Questa dimora accoglie da 1 a %d ospiti.', $max ) );
+		}
+		return compact( 'dimora_id', 'arrival', 'departure', 'guests' );
+	}
+
+	/* ---------- Creazione dell'hold ---------- */
+
+	/**
+	 * Blocca le date e avvia il pagamento.
+	 * @return array|WP_Error  [ 'token' => ..., 'redirect' => URL di pagamento ] oppure, con Stripe nel sito,
+	 *                         [ 'token', 'client_secret', 'publishable_key', 'expires' ]
+	 */
+	public static function create_hold( array $in ) {
+		global $wpdb;
+
+		$stay = self::validate_stay( $in );
+		if ( is_wp_error( $stay ) ) {
+			return $stay;
+		}
+		$guest = self::validate_guest( $in );
+		if ( is_wp_error( $guest ) ) {
+			return $guest;
+		}
+		$provider = (string) ( $in['metodo'] ?? '' );
+		if ( ! in_array( $provider, self::enabled_providers(), true ) ) {
+			return new WP_Error( 'lu3g_metodo', 'Metodo di pagamento non disponibile.' );
+		}
+
+		// Un solo blocco attivo per indirizzo email: evita che qualcuno occupi il calendario per gioco.
+		$active = (int) $wpdb->get_var( $wpdb->prepare(
+			'SELECT COUNT(*) FROM ' . LU3G_Booking_DB::table( 'bookings' ) . " WHERE email = %s AND status = 'hold'",
+			$guest['email']
+		) );
+		if ( $active > 0 ) {
+			return new WP_Error( 'lu3g_hold_attivo', 'Hai già una prenotazione in attesa di pagamento. Completala o attendi qualche minuto.' );
+		}
+
+		$quote = LU3G_Booking_Pricing::quote( $stay['dimora_id'], $stay['arrival'], $stay['departure'], $stay['guests'] );
+		if ( is_wp_error( $quote ) ) {
+			return $quote;
+		}
+
+		$now     = current_time( 'mysql', true );
+		$minutes = (int) LU3G_Booking_Settings::get( 'hold_minutes' );
+		// Il blocco locale dura 2 minuti più della sessione di pagamento, così il webhook arriva prima del rilascio.
+		$expires = gmdate( 'Y-m-d H:i:s', time() + ( $minutes + 2 ) * MINUTE_IN_SECONDS );
+		$token   = wp_generate_password( 32, false, false );
+
+		$wpdb->insert( LU3G_Booking_DB::table( 'bookings' ), array(
+			'token'           => $token,
+			'dimora_id'       => $stay['dimora_id'],
+			'arrival'         => $stay['arrival'],
+			'departure'       => $stay['departure'],
+			'guests'          => $stay['guests'],
+			'first_name'      => $guest['first_name'],
+			'last_name'       => $guest['last_name'],
+			'email'           => $guest['email'],
+			'phone'           => $guest['phone'],
+			'notes'           => $guest['notes'],
+			'currency'        => 'EUR',
+			'amount_stay'     => $quote['stay'],
+			'amount_tax'      => $quote['tax'],
+			'amount_total'    => $quote['total'],
+			'amount_due_now'  => $quote['due_now'],
+			'status'          => 'hold',
+			'provider'        => $provider,
+			'hold_expires_at' => $expires,
+			'created_at'      => $now,
+			'updated_at'      => $now,
+		) );
+		$id = (int) $wpdb->insert_id;
+		if ( ! $id ) {
+			return new WP_Error( 'lu3g_db', 'Errore interno, riprova.' );
+		}
+
+		// 1. Vincolo nel database: una sola INSERT per tutte le notti. Se anche una è già presa, fallisce tutta.
+		if ( ! self::lock_nights( $id, $stay['dimora_id'], $stay['arrival'], $stay['departure'] ) ) {
+			self::delete_row( $id );
+			return new WP_Error( 'lu3g_occupato', 'Queste date non sono più disponibili.' );
+		}
+
+		// 2. Controllo in tempo reale nel channel manager.
+		$available = lu3g_booking_channel()->is_available( $stay['dimora_id'], $stay['arrival'], $stay['departure'] );
+		if ( true !== $available ) {
+			self::unlock_nights( $id );
+			self::delete_row( $id );
+			return is_wp_error( $available ) ? $available : new WP_Error( 'lu3g_occupato', 'Queste date non sono più disponibili.' );
+		}
+
+		// 3. Blocco nel channel manager (chiude Booking.com e Airbnb).
+		$booking = self::get( $id );
+		$ref     = lu3g_booking_channel()->create_hold( $stay['dimora_id'], $booking );
+		if ( is_wp_error( $ref ) ) {
+			self::unlock_nights( $id );
+			self::delete_row( $id );
+			return $ref;
+		}
+		self::update( $id, array( 'channel_ref' => $ref ) );
+		$booking['channel_ref'] = $ref;
+
+		// 4. Sessione di pagamento.
+		$payment = ( 'stripe' === $provider )
+			? LU3G_Booking_Stripe::create_checkout( $booking, $minutes )
+			: LU3G_Booking_PayPal::create_order( $booking );
+		if ( is_wp_error( $payment ) ) {
+			self::release( $booking, 'annullata', 'Pagamento non avviato: ' . $payment->get_error_message() );
+			return $payment;
+		}
+		self::update( $id, array( 'provider_ref' => $payment['ref'] ) );
+		LU3G_Booking_Log::add( sprintf( 'Hold creato (%s, %s → %s), pagamento %s %s.', get_the_title( $stay['dimora_id'] ), $stay['arrival'], $stay['departure'], $provider, $payment['ref'] ), $id );
+
+		if ( ! empty( $payment['client_secret'] ) ) {
+			return array(
+				'token'           => $token,
+				'client_secret'   => $payment['client_secret'],
+				'publishable_key' => LU3G_Booking_Stripe::publishable_key(),
+				'expires'         => time() + $minutes * MINUTE_IN_SECONDS,
+			);
+		}
+		return array( 'token' => $token, 'redirect' => $payment['url'] );
+	}
+
+	/* ---------- Pagamento riuscito ---------- */
+
+	/**
+	 * Chiamato dal webhook (Stripe o PayPal) e dalla cattura PayPal. Idempotente.
+	 */
+	public static function mark_paid( array $booking, string $payment_ref, int $amount_paid ): void {
+		$id = (int) $booking['id'];
+		if ( ! self::mutex( $id ) ) {
+			LU3G_Booking_Log::error( 'Conferma già in corso da un altro processo.', $id );
+			return;
+		}
+		try {
+			$booking = self::get( $id ); // rilettura sotto lock
+			if ( in_array( $booking['status'], array( 'pagata', 'confermata', 'rimborsata' ), true ) ) {
+				return; // già elaborata
+			}
+
+			self::update( $id, array( 'payment_ref' => $payment_ref, 'amount_paid' => $amount_paid ) );
+			$booking['payment_ref'] = $payment_ref;
+			$booking['amount_paid'] = $amount_paid;
+
+			// Pagamento arrivato dopo la scadenza: si riprova a bloccare le date.
+			if ( 'hold' !== $booking['status'] ) {
+				LU3G_Booking_Log::add( 'Pagamento arrivato dopo il rilascio del blocco: provo a riprendere le date.', $id, 'warning' );
+				$ok = self::reacquire( $booking );
+				if ( ! $ok ) {
+					self::refund_conflict( $booking );
+					return;
+				}
+				$booking = self::get( $id );
+			}
+
+			self::update( $id, array( 'status' => 'pagata', 'hold_expires_at' => null ) );
+			$booking['status'] = 'pagata';
+			self::confirm_in_channel( $booking );
+			LU3G_Booking_Emails::booking_confirmed( self::get( $id ) );
+		} finally {
+			self::mutex_release( $id );
+		}
+	}
+
+	/** Conferma nel channel manager. Se fallisce resta "pagata" e il controllo a tempo riprova. */
+	public static function confirm_in_channel( array $booking ): bool {
+		$res = lu3g_booking_channel()->confirm( (string) $booking['channel_ref'], $booking );
+		if ( is_wp_error( $res ) ) {
+			LU3G_Booking_Log::error( 'Conferma nel channel manager non riuscita, si riprova: ' . $res->get_error_message(), (int) $booking['id'] );
+			LU3G_Booking_Emails::manager_alert( $booking, 'Prenotazione pagata ma non ancora confermata nel channel manager. Il sito riprova da solo; se il problema resta, confermala a mano in Beds24.' );
+			return false;
+		}
+		self::update( (int) $booking['id'], array( 'status' => 'confermata' ) );
+		LU3G_Booking_Log::add( 'Prenotazione confermata nel channel manager.', (int) $booking['id'] );
+		return true;
+	}
+
+	/* ---------- Rilascio ---------- */
+
+	/**
+	 * Rilascia le date (pagamento fallito, annullato o scaduto).
+	 */
+	public static function release( array $booking, string $status, string $reason ): void {
+		$id = (int) $booking['id'];
+		if ( ! self::mutex( $id ) ) {
+			return;
+		}
+		try {
+			$booking = self::get( $id );
+			if ( ! $booking || 'hold' !== $booking['status'] ) {
+				return; // già pagata o già rilasciata
+			}
+			if ( 'stripe' === $booking['provider'] && $booking['provider_ref'] ) {
+				LU3G_Booking_Stripe::expire_session( $booking['provider_ref'] ); // impedisce un pagamento tardivo
+			}
+			if ( $booking['channel_ref'] ) {
+				$res = lu3g_booking_channel()->release( $booking['channel_ref'] );
+				if ( is_wp_error( $res ) ) {
+					LU3G_Booking_Log::error( 'Rilascio nel channel manager non riuscito: ' . $res->get_error_message(), $id );
+					LU3G_Booking_Emails::manager_alert( $booking, 'Il blocco temporaneo non è stato cancellato in Beds24: cancellalo a mano per riaprire le date.' );
+				}
+			}
+			self::unlock_nights( $id );
+			self::update( $id, array( 'status' => $status ) );
+			LU3G_Booking_Log::add( 'Date rilasciate (' . $status . '): ' . $reason, $id );
+		} finally {
+			self::mutex_release( $id );
+		}
+	}
+
+	/**
+	 * L'ospite chiude il pagamento nel sito: le date si liberano subito invece di aspettare la scadenza.
+	 * @return true|WP_Error
+	 */
+	public static function cancel_by_guest( string $token ) {
+		$b = self::get_by_token( $token );
+		if ( ! $b ) {
+			return new WP_Error( 'lu3g_404', 'Prenotazione non trovata.' );
+		}
+		if ( 'hold' !== $b['status'] ) {
+			return true; // già pagata o già rilasciata: niente da fare
+		}
+		self::release( $b, 'annullata', 'Pagamento chiuso dall\'ospite nel sito.' );
+		return true;
+	}
+
+	/** Controllo a tempo: rilascia gli hold scaduti e riprova le conferme rimaste in sospeso. */
+	public static function tick(): void {
+		global $wpdb;
+		$table   = LU3G_Booking_DB::table( 'bookings' );
+		$expired = $wpdb->get_results( $wpdb->prepare(
+			"SELECT * FROM {$table} WHERE status = 'hold' AND hold_expires_at < %s LIMIT 20",
+			current_time( 'mysql', true )
+		), ARRAY_A );
+		foreach ( $expired as $b ) {
+			self::release( $b, 'scaduta', 'Tempo di pagamento scaduto.' );
+		}
+		$pending = $wpdb->get_results( "SELECT * FROM {$table} WHERE status = 'pagata' LIMIT 10", ARRAY_A );
+		foreach ( $pending as $b ) {
+			self::confirm_in_channel( $b );
+		}
+	}
+
+	/* ---------- Casi limite ---------- */
+
+	private static function reacquire( array $booking ): bool {
+		$id = (int) $booking['id'];
+		if ( ! self::lock_nights( $id, (int) $booking['dimora_id'], $booking['arrival'], $booking['departure'] ) ) {
+			return false;
+		}
+		$available = lu3g_booking_channel()->is_available( (int) $booking['dimora_id'], $booking['arrival'], $booking['departure'] );
+		if ( true !== $available ) {
+			self::unlock_nights( $id );
+			return false;
+		}
+		$ref = lu3g_booking_channel()->create_hold( (int) $booking['dimora_id'], $booking );
+		if ( is_wp_error( $ref ) ) {
+			self::unlock_nights( $id );
+			return false;
+		}
+		self::update( $id, array( 'channel_ref' => $ref, 'status' => 'hold' ) );
+		return true;
+	}
+
+	private static function refund_conflict( array $booking ): void {
+		$id  = (int) $booking['id'];
+		$res = ( 'stripe' === $booking['provider'] )
+			? LU3G_Booking_Stripe::refund( $booking['payment_ref'] )
+			: LU3G_Booking_PayPal::refund( $booking['payment_ref'] );
+		self::update( $id, array( 'status' => 'rimborsata' ) );
+		if ( is_wp_error( $res ) ) {
+			LU3G_Booking_Log::error( 'Rimborso automatico non riuscito: ' . $res->get_error_message(), $id );
+			LU3G_Booking_Emails::manager_alert( $booking, 'Pagamento arrivato per date non più disponibili e rimborso automatico NON riuscito: rimborsa a mano.' );
+		} else {
+			LU3G_Booking_Log::add( 'Date non più disponibili: pagamento rimborsato in automatico.', $id, 'warning' );
+			LU3G_Booking_Emails::manager_alert( $booking, 'Pagamento arrivato per date non più disponibili: rimborsato in automatico.' );
+		}
+		LU3G_Booking_Emails::conflict_refunded( $booking );
+	}
+
+	/* ---------- Utilità interne ---------- */
+
+	private static function validate_guest( array $in ) {
+		$first = sanitize_text_field( $in['nome'] ?? '' );
+		$last  = sanitize_text_field( $in['cognome'] ?? '' );
+		$email = sanitize_email( $in['email'] ?? '' );
+		$phone = sanitize_text_field( $in['telefono'] ?? '' );
+		$notes = sanitize_textarea_field( $in['messaggio'] ?? '' );
+		if ( '' === $first || '' === $last ) {
+			return new WP_Error( 'lu3g_nome', 'Inserisci nome e cognome.' );
+		}
+		if ( ! is_email( $email ) ) {
+			return new WP_Error( 'lu3g_email', 'Inserisci un indirizzo email valido.' );
+		}
+		if ( empty( $in['privacy'] ) ) {
+			return new WP_Error( 'lu3g_privacy', 'Devi accettare la Privacy Policy.' );
+		}
+		return array( 'first_name' => $first, 'last_name' => $last, 'email' => $email, 'phone' => $phone, 'notes' => $notes );
+	}
+
+	public static function enabled_providers(): array {
+		$out = array();
+		if ( LU3G_Booking_Settings::get( 'stripe_enabled' ) && LU3G_Booking_Stripe::configured() ) {
+			$out[] = 'stripe';
+		}
+		if ( LU3G_Booking_Settings::get( 'paypal_enabled' ) && LU3G_Booking_PayPal::configured() ) {
+			$out[] = 'paypal';
+		}
+		return $out;
+	}
+
+	private static function lock_nights( int $booking_id, int $dimora_id, string $arrival, string $departure ): bool {
+		global $wpdb;
+		$values = array();
+		foreach ( LU3G_Booking_Pricing::night_list( $arrival, $departure ) as $night ) {
+			$values[] = $wpdb->prepare( '(%d, %s, %d)', $dimora_id, $night, $booking_id );
+		}
+		if ( ! $values ) {
+			return false;
+		}
+		$suppress = $wpdb->suppress_errors( true );
+		$ok       = $wpdb->query( 'INSERT INTO ' . LU3G_Booking_DB::table( 'hold_nights' ) . ' (dimora_id, night, booking_id) VALUES ' . implode( ',', $values ) );
+		$wpdb->suppress_errors( $suppress );
+		return false !== $ok;
+	}
+
+	private static function unlock_nights( int $booking_id ): void {
+		global $wpdb;
+		$wpdb->delete( LU3G_Booking_DB::table( 'hold_nights' ), array( 'booking_id' => $booking_id ) );
+	}
+
+	private static function delete_row( int $id ): void {
+		global $wpdb;
+		$wpdb->delete( LU3G_Booking_DB::table( 'bookings' ), array( 'id' => $id ) );
+	}
+
+	public static function update( int $id, array $data ): void {
+		global $wpdb;
+		$data['updated_at'] = current_time( 'mysql', true );
+		$wpdb->update( LU3G_Booking_DB::table( 'bookings' ), $data, array( 'id' => $id ) );
+	}
+
+	/** Lock di MySQL per prenotazione: conferma e rilascio non si sovrappongono mai. */
+	private static function mutex( int $id ): bool {
+		global $wpdb;
+		return '1' === (string) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 15)', 'lu3g_booking_' . $id ) );
+	}
+
+	private static function mutex_release( int $id ): void {
+		global $wpdb;
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'lu3g_booking_' . $id ) );
+	}
+}

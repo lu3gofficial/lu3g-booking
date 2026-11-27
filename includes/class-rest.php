@@ -1,0 +1,217 @@
+<?php
+/**
+ * Endpoint REST (namespace lu3g-booking/v1).
+ *
+ * Pubblici, per il modulo di prenotazione:
+ *   GET  /disponibilita   notti non disponibili di una dimora (per il calendario)
+ *   POST /preventivo      prezzo calcolato sul server
+ *   POST /prenota         blocca le date e restituisce l'indirizzo di pagamento
+ *   POST /annulla         l'ospite chiude il pagamento nel sito: date rilasciate subito
+ *   GET  /stato           stato di una prenotazione (pagina di esito)
+ *
+ * Webhook:
+ *   POST /webhook/stripe   firma Stripe verificata
+ *   POST /webhook/paypal   firma verificata chiedendo a PayPal
+ *   POST /webhook/beds24   chiave segreta nell'indirizzo (?chiave=…, costante LU3G_BOOKING_BEDS24_WEBHOOK_KEY).
+ *                          Il contenuto non viene usato come dato: serve solo come segnale per rileggere
+ *                          la disponibilità dall'API (la documentazione Beds24 letta non descrive una firma).
+ *   GET  /paypal/ritorno, /paypal/annulla   ritorno dal sito PayPal
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class LU3G_Booking_REST {
+
+	const NS = 'lu3g-booking/v1';
+
+	public static function init(): void {
+		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+	}
+
+	public static function routes(): void {
+		$public = '__return_true';
+
+		register_rest_route( self::NS, '/disponibilita', array(
+			'methods'             => 'GET',
+			'callback'            => array( __CLASS__, 'availability' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/preventivo', array(
+			'methods'             => 'POST',
+			'callback'            => array( __CLASS__, 'quote' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/prenota', array(
+			'methods'             => 'POST',
+			'callback'            => array( __CLASS__, 'book' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/annulla', array(
+			'methods'             => 'POST',
+			'callback'            => array( __CLASS__, 'cancel' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/stato', array(
+			'methods'             => 'GET',
+			'callback'            => array( __CLASS__, 'status' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/webhook/stripe', array(
+			'methods'             => 'POST',
+			'callback'            => array( 'LU3G_Booking_Stripe', 'handle_webhook' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/webhook/paypal', array(
+			'methods'             => 'POST',
+			'callback'            => array( 'LU3G_Booking_PayPal', 'handle_webhook' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/webhook/beds24', array(
+			'methods'             => array( 'GET', 'POST' ),
+			'callback'            => array( __CLASS__, 'beds24_webhook' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/paypal/ritorno', array(
+			'methods'             => 'GET',
+			'callback'            => array( 'LU3G_Booking_PayPal', 'handle_return' ),
+			'permission_callback' => $public,
+		) );
+		register_rest_route( self::NS, '/paypal/annulla', array(
+			'methods'             => 'GET',
+			'callback'            => array( 'LU3G_Booking_PayPal', 'handle_cancel' ),
+			'permission_callback' => $public,
+		) );
+	}
+
+	public static function availability( WP_REST_Request $r ) {
+		$dimora = absint( $r->get_param( 'dimora' ) );
+		$from   = (string) $r->get_param( 'da' );
+		$to     = (string) $r->get_param( 'a' );
+		if ( ! $dimora || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $from ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $to ) || $to < $from ) {
+			return self::error( new WP_Error( 'lu3g_param', 'Parametri non validi.' ) );
+		}
+		// Al massimo 13 mesi per richiesta.
+		if ( LU3G_Booking_Pricing::nights( $from, $to ) > 400 ) {
+			return self::error( new WP_Error( 'lu3g_param', 'Intervallo troppo lungo.' ) );
+		}
+		$nights = LU3G_Booking_Bookings::unavailable_nights( $dimora, $from, $to );
+		if ( is_wp_error( $nights ) ) {
+			return self::error( $nights );
+		}
+		return new WP_REST_Response( array( 'non_disponibili' => $nights ), 200 );
+	}
+
+	public static function quote( WP_REST_Request $r ) {
+		if ( ! self::rate_ok( 'q', 60, 10 * MINUTE_IN_SECONDS ) ) {
+			return self::error( new WP_Error( 'lu3g_troppe', 'Troppe richieste, riprova tra qualche minuto.' ), 429 );
+		}
+		$stay = LU3G_Booking_Bookings::validate_stay( $r->get_json_params() ?: $r->get_body_params() );
+		if ( is_wp_error( $stay ) ) {
+			return self::error( $stay );
+		}
+		$unavail = LU3G_Booking_Bookings::unavailable_nights( $stay['dimora_id'], $stay['arrival'], gmdate( 'Y-m-d', strtotime( $stay['departure'] . ' -1 day' ) ) );
+		if ( is_wp_error( $unavail ) ) {
+			return self::error( $unavail );
+		}
+		if ( $unavail ) {
+			return self::error( new WP_Error( 'lu3g_occupato', 'Alcune notti selezionate non sono disponibili.' ) );
+		}
+		$q = LU3G_Booking_Pricing::quote( $stay['dimora_id'], $stay['arrival'], $stay['departure'], $stay['guests'] );
+		if ( is_wp_error( $q ) ) {
+			return self::error( $q );
+		}
+		return new WP_REST_Response( array(
+			'notti'          => $q['nights'],
+			'soggiorno'      => LU3G_Booking_Pricing::format( $q['stay'] ),
+			'tassa'          => $q['tax'] ? LU3G_Booking_Pricing::format( $q['tax'] ) : '',
+			'tassa_in_loco'  => $q['tax_onsite'] ? LU3G_Booking_Pricing::format( $q['tax_onsite'] ) : '',
+			'totale'         => LU3G_Booking_Pricing::format( $q['total'] ),
+			'da_pagare_ora'  => LU3G_Booking_Pricing::format( $q['due_now'] ),
+			'saldo'          => $q['balance'] ? LU3G_Booking_Pricing::format( $q['balance'] ) : '',
+			'metodi'         => LU3G_Booking_Bookings::enabled_providers(),
+		), 200 );
+	}
+
+	public static function book( WP_REST_Request $r ) {
+		$in = $r->get_json_params() ?: $r->get_body_params();
+		if ( ! wp_verify_nonce( (string) ( $in['nonce'] ?? '' ), 'lu3g_prenota' ) ) {
+			return self::error( new WP_Error( 'lu3g_nonce', 'Sessione scaduta: ricarica la pagina e riprova.' ), 403 );
+		}
+		if ( ! empty( $in['sito_web'] ) ) { // campo trappola per i bot
+			return self::error( new WP_Error( 'lu3g_bot', 'Richiesta non valida.' ), 400 );
+		}
+		// Al massimo 5 blocchi ogni 15 minuti per indirizzo IP: nessuno può occupare il calendario per gioco.
+		if ( ! self::rate_ok( 'h', 5, 15 * MINUTE_IN_SECONDS ) ) {
+			return self::error( new WP_Error( 'lu3g_troppe', 'Troppe richieste, riprova tra qualche minuto.' ), 429 );
+		}
+		$res = LU3G_Booking_Bookings::create_hold( $in );
+		if ( is_wp_error( $res ) ) {
+			return self::error( $res, 'lu3g_occupato' === $res->get_error_code() ? 409 : 400 );
+		}
+		// Il token serve al browser che ha creato la prenotazione per annullarla o seguirne lo stato.
+		if ( ! isset( $res['client_secret'] ) ) {
+			unset( $res['token'] );
+		}
+		return new WP_REST_Response( $res, 200 );
+	}
+
+	public static function cancel( WP_REST_Request $r ) {
+		$in = $r->get_json_params() ?: $r->get_body_params();
+		if ( ! wp_verify_nonce( (string) ( $in['nonce'] ?? '' ), 'lu3g_booking' ) ) {
+			return self::error( new WP_Error( 'lu3g_nonce', 'Sessione scaduta: ricarica la pagina.' ), 403 );
+		}
+		if ( ! self::rate_ok( 'c', 10, 15 * MINUTE_IN_SECONDS ) ) {
+			return self::error( new WP_Error( 'lu3g_troppe', 'Troppe richieste, riprova tra qualche minuto.' ), 429 );
+		}
+		$res = LU3G_Booking_Bookings::cancel_by_guest( (string) ( $in['token'] ?? '' ) );
+		if ( is_wp_error( $res ) ) {
+			return self::error( $res, 404 );
+		}
+		return new WP_REST_Response( array( 'ok' => true ), 200 );
+	}
+
+	public static function status( WP_REST_Request $r ) {
+		$b = LU3G_Booking_Bookings::get_by_token( (string) $r->get_param( 'token' ) );
+		if ( ! $b ) {
+			return self::error( new WP_Error( 'lu3g_404', 'Prenotazione non trovata.' ), 404 );
+		}
+		return new WP_REST_Response( array(
+			'stato'    => $b['status'],
+			'dimora'   => get_the_title( (int) $b['dimora_id'] ),
+			'arrivo'   => $b['arrival'],
+			'partenza' => $b['departure'],
+			'ospiti'   => (int) $b['guests'],
+			'pagato'   => LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ),
+			'totale'   => LU3G_Booking_Pricing::format( (int) $b['amount_total'] ),
+		), 200 );
+	}
+
+	public static function beds24_webhook( WP_REST_Request $r ) {
+		$key = LU3G_Booking_Settings::secret( 'LU3G_BOOKING_BEDS24_WEBHOOK_KEY' );
+		if ( '' === $key || ! hash_equals( $key, (string) $r->get_param( 'chiave' ) ) ) {
+			return new WP_REST_Response( array( 'error' => 'non autorizzato' ), 403 );
+		}
+		// Segnale ricevuto: svuoto la cache, la disponibilità si rilegge dall'API alla prossima richiesta.
+		LU3G_Booking_Channel_Beds24::flush_cache();
+		LU3G_Booking_Log::add( 'Webhook Beds24 ricevuto: disponibilità da rileggere.' );
+		return new WP_REST_Response( array( 'ok' => true ), 200 );
+	}
+
+	/* ---------- Utilità ---------- */
+
+	private static function error( WP_Error $e, int $status = 400 ): WP_REST_Response {
+		return new WP_REST_Response( array( 'errore' => $e->get_error_message(), 'codice' => $e->get_error_code() ), $status );
+	}
+
+	/** Limite semplice per IP (transient). */
+	private static function rate_ok( string $bucket, int $max, int $window ): bool {
+		$ip  = (string) ( $_SERVER['REMOTE_ADDR'] ?? '' );
+		$key = 'lu3g_rl_' . $bucket . '_' . md5( $ip );
+		$n   = (int) get_transient( $key );
+		if ( $n >= $max ) {
+			return false;
+		}
+		set_transient( $key, $n + 1, $window );
+		return true;
+	}
+}

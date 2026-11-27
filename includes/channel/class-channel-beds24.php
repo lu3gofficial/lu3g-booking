@@ -1,0 +1,292 @@
+<?php
+/**
+ * Adattatore Beds24 (API V2, https://beds24.com/api/v2).
+ *
+ * STATO: scritto sulla documentazione pubblica (wiki Beds24), NON ancora provato con un account.
+ * Da verificare con l'account di prova, prima di attivare i pagamenti reali:
+ *  - valori di "status" per hold, conferma e cancellazione (impostazioni del plugin);
+ *  - che una prenotazione con lo stato di hold chiuda davvero le date su Booking.com e Airbnb;
+ *  - formato esatto delle risposte (il codice le legge in modo tollerante e registra quelle inattese).
+ *
+ * Autenticazione: refresh token in wp-config.php (LU3G_BOOKING_BEDS24_REFRESH_TOKEN), creato da una persona
+ * dal pannello Beds24 (invite code → /authentication/setup). Il token di accesso dura 24 ore e
+ * viene tenuto in cache: chiederne uno nuovo costa crediti API.
+ * Limite: 100 crediti ogni 5 minuti per account. Per questo la disponibilità è in cache e
+ * si aggiorna con i webhook e con il controllo a tempo, non a ogni visita.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
+
+	const API          = 'https://beds24.com/api/v2';
+	const TOKEN_CACHE  = 'lu3g_booking_beds24_token';
+	const AVAIL_PREFIX = 'lu3g_booking_b24_avail_';
+
+	public function name(): string {
+		return 'Beds24';
+	}
+
+	/* ---------- Disponibilità ---------- */
+
+	public function unavailable_nights( int $dimora_id, string $from, string $to ) {
+		$cache_key = self::AVAIL_PREFIX . $dimora_id;
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) && $cached['from'] <= $from && $cached['to'] >= $to ) {
+			return array_values( array_filter( $cached['nights'], fn( $n ) => $n >= $from && $n <= $to ) );
+		}
+		$nights = $this->fetch_unavailable( $dimora_id, $from, $to );
+		if ( is_wp_error( $nights ) ) {
+			return $nights;
+		}
+		set_transient( $cache_key, array( 'from' => $from, 'to' => $to, 'nights' => $nights ), 10 * MINUTE_IN_SECONDS );
+		return $nights;
+	}
+
+	public function is_available( int $dimora_id, string $arrival, string $departure ) {
+		// Controllo in tempo reale: niente cache.
+		$last   = gmdate( 'Y-m-d', strtotime( $departure . ' -1 day' ) );
+		$nights = $this->fetch_unavailable( $dimora_id, $arrival, $last );
+		if ( is_wp_error( $nights ) ) {
+			return $nights;
+		}
+		return empty( $nights );
+	}
+
+	/** Svuota la cache di una dimora (chiamato dal webhook Beds24 e dopo ogni hold). */
+	public static function flush_cache( int $dimora_id = 0 ): void {
+		if ( $dimora_id ) {
+			delete_transient( self::AVAIL_PREFIX . $dimora_id );
+			return;
+		}
+		foreach ( LU3G_Booking_Bookings::dimore_ids() as $id ) {
+			delete_transient( self::AVAIL_PREFIX . $id );
+		}
+	}
+
+	private function fetch_unavailable( int $dimora_id, string $from, string $to ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		$res = $this->request( 'GET', '/inventory/rooms/availability', array(
+			'roomId'    => $room,
+			'startDate' => $from,
+			'endDate'   => $to,
+		) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		// Risposta attesa: { data: [ { roomId, availability: { "Y-m-d": true|false } } ] }
+		$rows = $res['data'] ?? array();
+		foreach ( $rows as $row ) {
+			if ( (string) ( $row['roomId'] ?? '' ) !== (string) $room || ! isset( $row['availability'] ) ) {
+				continue;
+			}
+			$busy = array();
+			foreach ( (array) $row['availability'] as $date => $free ) {
+				if ( ! $free ) {
+					$busy[] = $date;
+				}
+			}
+			sort( $busy );
+			return $busy;
+		}
+		LU3G_Booking_Log::error( 'Beds24: risposta disponibilità inattesa: ' . wp_json_encode( $res ) );
+		return new WP_Error( 'lu3g_b24_avail', 'Disponibilità non leggibile dal channel manager.' );
+	}
+
+	/* ---------- Prezzo ---------- */
+
+	public function stay_price( int $dimora_id, string $arrival, string $departure, int $guests ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		$res = $this->request( 'GET', '/inventory/rooms/offers', array(
+			'roomId'    => $room,
+			'arrival'   => $arrival,
+			'departure' => $departure,
+			'numAdults' => $guests,
+		) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		// Risposta attesa: { data: [ { roomId, offers: [ { price, unitsAvailable } ] } ] }
+		$best = null;
+		foreach ( (array) ( $res['data'] ?? array() ) as $row ) {
+			foreach ( (array) ( $row['offers'] ?? array() ) as $offer ) {
+				if ( isset( $offer['price'] ) && ( null === $best || $offer['price'] < $best ) ) {
+					$best = (float) $offer['price'];
+				}
+			}
+		}
+		if ( null === $best ) {
+			return new WP_Error( 'lu3g_b24_price', 'Nessuna tariffa disponibile per queste date.' );
+		}
+		return (int) round( $best * 100 );
+	}
+
+	/* ---------- Hold, conferma, rilascio ---------- */
+
+	public function create_hold( int $dimora_id, array $booking ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		$res = $this->request( 'POST', '/bookings', array(), array( array(
+			'roomId'    => (int) $room,
+			'status'    => LU3G_Booking_Settings::get( 'beds24_status_hold' ),
+			'arrival'   => $booking['arrival'],
+			'departure' => $booking['departure'],
+			'numAdult'  => (int) $booking['guests'],
+			'firstName' => $booking['first_name'],
+			'lastName'  => $booking['last_name'],
+			'email'     => $booking['email'],
+			'phone'     => $booking['phone'],
+			'price'     => round( $booking['amount_stay'] / 100, 2 ),
+			'referer'   => LU3G_Booking_Settings::get( 'beds24_referer' ),
+			'comments'  => sprintf( 'Blocco temporaneo dal sito, prenotazione #%d, in attesa di pagamento.', $booking['id'] ),
+		) ) );
+		self::flush_cache( $dimora_id );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$id = $this->extract_id( $res );
+		if ( ! $id ) {
+			LU3G_Booking_Log::error( 'Beds24: hold non creato: ' . wp_json_encode( $res ), (int) $booking['id'] );
+			return new WP_Error( 'lu3g_b24_hold', 'Il channel manager non ha accettato il blocco delle date.' );
+		}
+		return (string) $id;
+	}
+
+	public function confirm( string $channel_ref, array $booking ) {
+		$res = $this->request( 'POST', '/bookings', array(), array( array(
+			'id'       => (int) $channel_ref,
+			'status'   => LU3G_Booking_Settings::get( 'beds24_status_confirmed' ),
+			'price'    => round( $booking['amount_stay'] / 100, 2 ),
+			'deposit'  => round( $booking['amount_paid'] / 100, 2 ),
+			'comments' => sprintf(
+				'Prenotazione confermata dal sito #%d. Pagato %s EUR con %s (rif. %s).',
+				$booking['id'],
+				number_format( $booking['amount_paid'] / 100, 2, ',', '.' ),
+				$booking['provider'],
+				$booking['payment_ref']
+			),
+		) ) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		return $this->is_success( $res ) ? true : new WP_Error( 'lu3g_b24_confirm', 'Conferma non accettata dal channel manager.' );
+	}
+
+	public function release( string $channel_ref ) {
+		// Si cambia lo stato in "cancellata" invece di eliminare: resta lo storico in Beds24.
+		$res = $this->request( 'POST', '/bookings', array(), array( array(
+			'id'     => (int) $channel_ref,
+			'status' => LU3G_Booking_Settings::get( 'beds24_status_cancelled' ),
+		) ) );
+		self::flush_cache();
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		return $this->is_success( $res ) ? true : new WP_Error( 'lu3g_b24_release', 'Rilascio non accettato dal channel manager.' );
+	}
+
+	/* ---------- Utilità ---------- */
+
+	private function room_id( int $dimora_id ) {
+		$room = trim( (string) get_post_meta( $dimora_id, LU3G_Booking_Settings::meta( 'room' ), true ) );
+		if ( '' === $room ) {
+			return new WP_Error( 'lu3g_b24_room', 'La dimora non ha l\'ID della camera Beds24.' );
+		}
+		return $room;
+	}
+
+	private function extract_id( $res ): ?string {
+		// Risposta attesa: [ { success: true, new: { id: 123 } } ] (o "modified" per gli aggiornamenti).
+		$items = isset( $res[0] ) ? $res : ( $res['data'] ?? array() );
+		foreach ( (array) $items as $item ) {
+			if ( ! empty( $item['new']['id'] ) ) {
+				return (string) $item['new']['id'];
+			}
+			if ( ! empty( $item['id'] ) && ! empty( $item['success'] ) ) {
+				return (string) $item['id'];
+			}
+		}
+		return null;
+	}
+
+	private function is_success( $res ): bool {
+		$items = isset( $res[0] ) ? $res : array( $res );
+		foreach ( $items as $item ) {
+			if ( empty( $item['success'] ) ) {
+				LU3G_Booking_Log::error( 'Beds24: operazione non riuscita: ' . wp_json_encode( $res ) );
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private function token() {
+		$cached = get_transient( self::TOKEN_CACHE );
+		if ( $cached ) {
+			return $cached;
+		}
+		$refresh = LU3G_Booking_Settings::secret( 'LU3G_BOOKING_BEDS24_REFRESH_TOKEN' );
+		if ( '' === $refresh ) {
+			return new WP_Error( 'lu3g_b24_auth', 'Manca LU3G_BOOKING_BEDS24_REFRESH_TOKEN in wp-config.php.' );
+		}
+		$r = wp_remote_get( self::API . '/authentication/token', array(
+			'timeout' => 15,
+			'headers' => array( 'refreshToken' => $refresh, 'Accept' => 'application/json' ),
+		) );
+		if ( is_wp_error( $r ) ) {
+			return $r;
+		}
+		$body = json_decode( wp_remote_retrieve_body( $r ), true );
+		if ( empty( $body['token'] ) ) {
+			LU3G_Booking_Log::error( 'Beds24: token non ottenuto (HTTP ' . wp_remote_retrieve_response_code( $r ) . ').' );
+			return new WP_Error( 'lu3g_b24_auth', 'Accesso a Beds24 non riuscito.' );
+		}
+		$ttl = max( 300, (int) ( $body['expiresIn'] ?? 86400 ) - 600 );
+		set_transient( self::TOKEN_CACHE, $body['token'], $ttl );
+		return $body['token'];
+	}
+
+	private function request( string $method, string $path, array $query = array(), $body = null ) {
+		$token = $this->token();
+		if ( is_wp_error( $token ) ) {
+			return $token;
+		}
+		$url  = self::API . $path . ( $query ? '?' . http_build_query( $query ) : '' );
+		$args = array(
+			'method'  => $method,
+			'timeout' => 20,
+			'headers' => array( 'token' => $token, 'Accept' => 'application/json' ),
+		);
+		if ( null !== $body ) {
+			$args['headers']['Content-Type'] = 'application/json';
+			$args['body']                    = wp_json_encode( $body );
+		}
+		$r = wp_remote_request( $url, $args );
+		if ( is_wp_error( $r ) ) {
+			LU3G_Booking_Log::error( 'Beds24: errore di rete su ' . $path . ': ' . $r->get_error_message() );
+			return $r;
+		}
+		$code      = (int) wp_remote_retrieve_response_code( $r );
+		$remaining = wp_remote_retrieve_header( $r, 'x-five-min-limit-remaining' );
+		if ( '' !== $remaining && (int) $remaining < 20 ) {
+			LU3G_Booking_Log::add( 'Beds24: crediti API quasi esauriti (' . $remaining . ' rimasti nei 5 minuti).', null, 'warning' );
+		}
+		if ( 401 === $code ) {
+			delete_transient( self::TOKEN_CACHE );
+		}
+		if ( $code < 200 || $code >= 300 ) {
+			LU3G_Booking_Log::error( 'Beds24: HTTP ' . $code . ' su ' . $method . ' ' . $path . ': ' . mb_substr( wp_remote_retrieve_body( $r ), 0, 500 ) );
+			return new WP_Error( 'lu3g_b24_http', 'Il channel manager non risponde correttamente (HTTP ' . $code . ').' );
+		}
+		$data = json_decode( wp_remote_retrieve_body( $r ), true );
+		return is_array( $data ) ? $data : array();
+	}
+}

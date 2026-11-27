@@ -1,0 +1,832 @@
+<?php
+/**
+ * wp-admin → LU3G Booking: panoramica, elenco e dettaglio prenotazioni, impostazioni a schede, registro.
+ * Il pannello è in sola lettura sulle prenotazioni: rimborsi e modifiche si fanno da Stripe/PayPal e Beds24.
+ * Delle chiavi mostra solo SE sono presenti, mai il loro valore.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class LU3G_Booking_Admin {
+
+	const SLUG = 'lu3g-booking';
+	const CAP  = 'manage_options';
+
+	public static function init(): void {
+		// priorità 20: dopo LU3G Hub (10), così il suo menu "LU3G" esiste già
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
+		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( LU3G_BOOKING_FILE ), array( __CLASS__, 'action_links' ) );
+		add_filter( 'submenu_file', array( __CLASS__, 'submenu_file' ) );
+	}
+
+	/** Pagine del pannello: suffisso dello slug => [ titolo, funzione ]. */
+	private static function pages(): array {
+		return array(
+			''          => array( __( 'Panoramica', 'lu3g-booking' ), 'page_dashboard' ),
+			'-list'     => array( __( 'Prenotazioni', 'lu3g-booking' ), 'page_list' ),
+			'-settings' => array( __( 'Impostazioni', 'lu3g-booking' ), 'page_settings' ),
+			'-log'      => array( __( 'Registro', 'lu3g-booking' ), 'page_log' ),
+		);
+	}
+
+	private static function hub(): bool {
+		return ! empty( $GLOBALS['admin_page_hooks']['lu3g-hub'] );
+	}
+
+	/**
+	 * Con LU3G Hub: una sola voce "LU3G Booking" sotto il menu LU3G; le altre pagine si raggiungono dalle schede
+	 * in cima al pannello (sono registrate e poi tolte dal menu, così restano raggiungibili).
+	 * Senza Hub (riserva): voce principale "LU3G Booking" con le sue sottovoci.
+	 */
+	public static function menu(): void {
+		$hold  = self::count_status( 'hold' ) + self::count_status( 'pagata' );
+		$badge = $hold ? ' <span class="awaiting-mod">' . (int) $hold . '</span>' : '';
+		if ( self::hub() ) {
+			foreach ( self::pages() as $suffix => $p ) {
+				add_submenu_page( 'lu3g-hub', 'LU3G Booking – ' . $p[0], '' === $suffix ? 'LU3G Booking' . $badge : $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
+				if ( '' !== $suffix ) {
+					remove_submenu_page( 'lu3g-hub', self::SLUG . $suffix );
+				}
+			}
+			return;
+		}
+		add_menu_page( 'LU3G Booking', 'LU3G Booking' . $badge, self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ), 'dashicons-calendar-alt', 26 );
+		foreach ( self::pages() as $suffix => $p ) {
+			add_submenu_page( self::SLUG, $p[0], $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
+		}
+	}
+
+	/** Sulle pagine tolte dal menu resta evidenziata la voce "LU3G Booking". */
+	public static function submenu_file( $file ) {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
+		if ( self::hub() && 0 === strpos( $page, self::SLUG ) ) {
+			return self::SLUG;
+		}
+		return $file;
+	}
+
+	public static function assets( string $hook ): void {
+		if ( false === strpos( $hook, self::SLUG ) ) {
+			return;
+		}
+		wp_enqueue_style( 'lu3g-booking-admin', LU3G_BOOKING_URL . 'assets/admin.css', array(), LU3G_BOOKING_VERSION );
+		wp_enqueue_style( 'wp-color-picker' );
+		wp_enqueue_script( 'wp-color-picker' );
+		wp_add_inline_script( 'wp-color-picker', 'jQuery(function($){$(".lu3g-color").wpColorPicker();});' );
+	}
+
+	public static function action_links( array $links ): array {
+		array_unshift( $links, '<a href="' . esc_url( self::url( '-settings' ) ) . '">' . esc_html__( 'Impostazioni', 'lu3g-booking' ) . '</a>' );
+		return $links;
+	}
+
+	/* =========================================================
+	 * Panoramica
+	 * ========================================================= */
+
+	public static function page_dashboard(): void {
+		global $wpdb;
+		$t      = LU3G_Booking_DB::table( 'bookings' );
+		$today  = wp_date( 'Y-m-d' );
+		$in30   = wp_date( 'Y-m-d', time() + 30 * DAY_IN_SECONDS );
+		$month  = get_gmt_from_date( wp_date( 'Y-m-01 00:00:00' ) );
+
+		$arrivals = $wpdb->get_results( $wpdb->prepare(
+			"SELECT * FROM {$t} WHERE status IN ('confermata','pagata') AND arrival BETWEEN %s AND %s ORDER BY arrival ASC LIMIT 8",
+			$today,
+			$in30
+		), ARRAY_A );
+		$arrivals_n = (int) $wpdb->get_var( $wpdb->prepare(
+			"SELECT COUNT(*) FROM {$t} WHERE status IN ('confermata','pagata') AND arrival BETWEEN %s AND %s",
+			$today,
+			$in30
+		) );
+		$month_row = $wpdb->get_row( $wpdb->prepare(
+			"SELECT COUNT(*) AS n, COALESCE(SUM(amount_paid),0) AS paid FROM {$t} WHERE status IN ('confermata','pagata') AND created_at >= %s",
+			$month
+		), ARRAY_A );
+		$hold    = self::count_status( 'hold' );
+		$pending = self::count_status( 'pagata' );
+
+		self::open( __( 'Panoramica', 'lu3g-booking' ) );
+		$checks = self::checks();
+		$errors = count( array_filter( $checks, static fn( $c ) => 'error' === $c['state'] ) );
+		?>
+		<div class="lu3g-stats">
+			<?php
+			self::stat( __( 'Arrivi nei prossimi 30 giorni', 'lu3g-booking' ), (string) $arrivals_n );
+			self::stat( __( 'Prenotazioni del mese', 'lu3g-booking' ), (string) (int) $month_row['n'] );
+			self::stat( __( 'Incassato nel mese', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $month_row['paid'] ) );
+			self::stat( __( 'In attesa di pagamento', 'lu3g-booking' ), (string) $hold, $hold ? 'warn' : '' );
+			if ( $pending ) {
+				self::stat( __( 'Pagate, da confermare in Beds24', 'lu3g-booking' ), (string) $pending, 'info' );
+			}
+			?>
+		</div>
+
+		<div class="lu3g-cols">
+			<section class="lu3g-card">
+				<header class="lu3g-card__head">
+					<h2><?php esc_html_e( 'Prossimi arrivi', 'lu3g-booking' ); ?></h2>
+					<a href="<?php echo esc_url( self::url( '-list' ) ); ?>"><?php esc_html_e( 'Tutte le prenotazioni', 'lu3g-booking' ); ?> →</a>
+				</header>
+				<?php if ( ! $arrivals ) : ?>
+					<p class="lu3g-empty"><?php esc_html_e( 'Nessun arrivo nei prossimi 30 giorni.', 'lu3g-booking' ); ?></p>
+				<?php else : ?>
+					<ul class="lu3g-arrivals">
+						<?php foreach ( $arrivals as $b ) : ?>
+							<li>
+								<a href="<?php echo esc_url( self::url( '-list', array( 'id' => (int) $b['id'] ) ) ); ?>">
+									<span class="lu3g-arrivals__date">
+										<strong><?php echo esc_html( wp_date( 'j', strtotime( $b['arrival'] . ' 12:00' ) ) ); ?></strong>
+										<?php echo esc_html( wp_date( 'M', strtotime( $b['arrival'] . ' 12:00' ) ) ); ?>
+									</span>
+									<span class="lu3g-arrivals__body">
+										<strong><?php echo esc_html( $b['first_name'] . ' ' . $b['last_name'] ); ?></strong>
+										<span><?php echo esc_html( get_the_title( (int) $b['dimora_id'] ) . ' · ' . self::nights_label( $b ) . ' · ' . sprintf( _n( '%d ospite', '%d ospiti', (int) $b['guests'], 'lu3g-booking' ), (int) $b['guests'] ) ); ?></span>
+									</span>
+									<?php self::badge( $b['status'] ); ?>
+								</a>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+			</section>
+
+			<section class="lu3g-card">
+				<header class="lu3g-card__head">
+					<h2><?php esc_html_e( 'Stato della configurazione', 'lu3g-booking' ); ?></h2>
+					<?php if ( $errors ) : ?>
+						<span class="lu3g-badge lu3g-badge--red"><?php echo esc_html( sprintf( _n( '%d da sistemare', '%d da sistemare', $errors, 'lu3g-booking' ), $errors ) ); ?></span>
+					<?php else : ?>
+						<span class="lu3g-badge lu3g-badge--green"><?php esc_html_e( 'Pronto', 'lu3g-booking' ); ?></span>
+					<?php endif; ?>
+				</header>
+				<?php self::checklist( $checks ); ?>
+			</section>
+		</div>
+
+		<section class="lu3g-card">
+			<header class="lu3g-card__head"><h2><?php esc_html_e( 'Collegamenti', 'lu3g-booking' ); ?></h2></header>
+			<div class="lu3g-kv">
+				<?php
+				self::kv( __( 'Modulo di prenotazione', 'lu3g-booking' ), '<code>[lu3g_booking]</code> ' . esc_html__( 'sulla pagina dell\'alloggio, oppure', 'lu3g-booking' ) . ' <code>[lu3g_booking id="123"]</code>' );
+				self::kv( __( 'Pagina di esito', 'lu3g-booking' ), '<code>[lu3g_booking_result]</code>' );
+				self::kv( __( 'Webhook Stripe', 'lu3g-booking' ), self::copy( rest_url( LU3G_Booking_REST::NS . '/webhook/stripe' ) ) . '<span class="lu3g-help">checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired</span>' );
+				self::kv( __( 'Webhook PayPal', 'lu3g-booking' ), self::copy( rest_url( LU3G_Booking_REST::NS . '/webhook/paypal' ) ) );
+				self::kv( __( 'Webhook Beds24', 'lu3g-booking' ), self::copy( rest_url( LU3G_Booking_REST::NS . '/webhook/beds24' ) . '?chiave=…' ) . '<span class="lu3g-help">' . esc_html__( 'Al posto dei puntini va il valore di LU3G_BOOKING_BEDS24_WEBHOOK_KEY (lo inserisce chi ha accesso a wp-config.php).', 'lu3g-booking' ) . '</span>' );
+				?>
+			</div>
+		</section>
+		<?php
+		self::close();
+	}
+
+	/* =========================================================
+	 * Elenco e dettaglio
+	 * ========================================================= */
+
+	public static function page_list(): void {
+		$id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
+		if ( $id ) {
+			self::page_detail( $id );
+			return;
+		}
+		global $wpdb;
+		$t      = LU3G_Booking_DB::table( 'bookings' );
+		$status = isset( $_GET['stato'] ) ? sanitize_key( wp_unslash( $_GET['stato'] ) ) : '';
+		$unit   = isset( $_GET['alloggio'] ) ? absint( $_GET['alloggio'] ) : 0;
+		$q      = isset( $_GET['q'] ) ? sanitize_text_field( wp_unslash( $_GET['q'] ) ) : '';
+		$when   = isset( $_GET['quando'] ) ? sanitize_key( wp_unslash( $_GET['quando'] ) ) : '';
+		$paged  = max( 1, isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1 );
+		$per    = 20;
+
+		$where = array( '1=1' );
+		$args  = array();
+		if ( $status && isset( self::statuses()[ $status ] ) ) {
+			$where[] = 'status = %s';
+			$args[]  = $status;
+		}
+		if ( $unit ) {
+			$where[] = 'dimora_id = %d';
+			$args[]  = $unit;
+		}
+		if ( 'future' === $when ) {
+			$where[] = 'departure >= %s';
+			$args[]  = wp_date( 'Y-m-d' );
+		} elseif ( 'past' === $when ) {
+			$where[] = 'departure < %s';
+			$args[]  = wp_date( 'Y-m-d' );
+		}
+		if ( '' !== $q ) {
+			$like    = '%' . $wpdb->esc_like( $q ) . '%';
+			$where[] = '(first_name LIKE %s OR last_name LIKE %s OR email LIKE %s OR phone LIKE %s OR id = %d)';
+			array_push( $args, $like, $like, $like, $like, absint( ltrim( $q, '#' ) ) );
+		}
+		$sql_where = implode( ' AND ', $where );
+		$prepare   = static fn( string $sql ) => $args ? $wpdb->prepare( $sql, $args ) : $sql; // phpcs:ignore
+		$total     = (int) $wpdb->get_var( $prepare( "SELECT COUNT(*) FROM {$t} WHERE {$sql_where}" ) );
+		$rows      = $wpdb->get_results( $prepare( "SELECT * FROM {$t} WHERE {$sql_where} ORDER BY id DESC LIMIT " . (int) $per . ' OFFSET ' . (int) ( ( $paged - 1 ) * $per ) ), ARRAY_A );
+		$counts    = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$t} GROUP BY status", OBJECT_K );
+		$all_n     = array_sum( array_map( static fn( $r ) => (int) $r->n, $counts ) );
+
+		self::open( __( 'Prenotazioni', 'lu3g-booking' ) );
+		?>
+		<nav class="lu3g-pills" aria-label="<?php esc_attr_e( 'Filtra per stato', 'lu3g-booking' ); ?>">
+			<a class="<?php echo '' === $status ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>"><?php esc_html_e( 'Tutte', 'lu3g-booking' ); ?> <span><?php echo (int) $all_n; ?></span></a>
+			<?php foreach ( self::statuses() as $key => $s ) : ?>
+				<?php $n = isset( $counts[ $key ] ) ? (int) $counts[ $key ]->n : 0; ?>
+				<a class="<?php echo $status === $key ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'stato' => $key, 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>">
+					<i class="lu3g-dot lu3g-dot--<?php echo esc_attr( $s[1] ); ?>"></i><?php echo esc_html( $s[0] ); ?> <span><?php echo (int) $n; ?></span>
+				</a>
+			<?php endforeach; ?>
+		</nav>
+
+		<form class="lu3g-filters" method="get">
+			<input type="hidden" name="page" value="<?php echo esc_attr( self::SLUG . '-list' ); ?>">
+			<?php if ( $status ) : ?>
+				<input type="hidden" name="stato" value="<?php echo esc_attr( $status ); ?>">
+			<?php endif; ?>
+			<input type="search" name="q" value="<?php echo esc_attr( $q ); ?>" placeholder="<?php esc_attr_e( 'Nome, email, telefono o numero', 'lu3g-booking' ); ?>">
+			<select name="alloggio">
+				<option value=""><?php esc_html_e( 'Tutti gli alloggi', 'lu3g-booking' ); ?></option>
+				<?php foreach ( LU3G_Booking_Bookings::dimore_ids() as $uid ) : ?>
+					<option value="<?php echo (int) $uid; ?>" <?php selected( $unit, $uid ); ?>><?php echo esc_html( get_the_title( $uid ) ); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<select name="quando">
+				<option value=""><?php esc_html_e( 'Tutte le date', 'lu3g-booking' ); ?></option>
+				<option value="future" <?php selected( $when, 'future' ); ?>><?php esc_html_e( 'In corso e future', 'lu3g-booking' ); ?></option>
+				<option value="past" <?php selected( $when, 'past' ); ?>><?php esc_html_e( 'Passate', 'lu3g-booking' ); ?></option>
+			</select>
+			<button class="button"><?php esc_html_e( 'Filtra', 'lu3g-booking' ); ?></button>
+			<?php if ( $q || $unit || $when ) : ?>
+				<a class="lu3g-reset" href="<?php echo esc_url( self::url( '-list', array( 'stato' => $status ?: null ) ) ); ?>"><?php esc_html_e( 'Azzera filtri', 'lu3g-booking' ); ?></a>
+			<?php endif; ?>
+		</form>
+
+		<div class="lu3g-card lu3g-card--flush">
+			<table class="lu3g-table">
+				<thead>
+					<tr>
+						<th>#</th>
+						<th><?php esc_html_e( 'Ospite', 'lu3g-booking' ); ?></th>
+						<th><?php esc_html_e( 'Alloggio', 'lu3g-booking' ); ?></th>
+						<th><?php esc_html_e( 'Soggiorno', 'lu3g-booking' ); ?></th>
+						<th class="num"><?php esc_html_e( 'Importo', 'lu3g-booking' ); ?></th>
+						<th><?php esc_html_e( 'Stato', 'lu3g-booking' ); ?></th>
+						<th><?php esc_html_e( 'Ricevuta', 'lu3g-booking' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( ! $rows ) : ?>
+						<tr><td colspan="7" class="lu3g-empty"><?php esc_html_e( 'Nessuna prenotazione con questi filtri.', 'lu3g-booking' ); ?></td></tr>
+					<?php endif; ?>
+					<?php foreach ( $rows as $b ) : ?>
+						<?php $link = self::url( '-list', array( 'id' => (int) $b['id'] ) ); ?>
+						<tr>
+							<td class="lu3g-muted"><a href="<?php echo esc_url( $link ); ?>"><?php echo (int) $b['id']; ?></a></td>
+							<td>
+								<a class="lu3g-strong" href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( trim( $b['first_name'] . ' ' . $b['last_name'] ) ?: '—' ); ?></a>
+								<span class="lu3g-sub"><?php echo esc_html( $b['email'] ); ?></span>
+							</td>
+							<td><?php echo esc_html( get_the_title( (int) $b['dimora_id'] ) ); ?></td>
+							<td>
+								<?php echo esc_html( self::range_label( $b ) ); ?>
+								<span class="lu3g-sub"><?php echo esc_html( self::nights_label( $b ) . ' · ' . sprintf( _n( '%d ospite', '%d ospiti', (int) $b['guests'], 'lu3g-booking' ), (int) $b['guests'] ) ); ?></span>
+							</td>
+							<td class="num">
+								<?php echo esc_html( LU3G_Booking_Pricing::format( (int) $b['amount_total'] ) ); ?>
+								<?php if ( (int) $b['amount_paid'] && (int) $b['amount_paid'] !== (int) $b['amount_total'] ) : ?>
+									<span class="lu3g-sub"><?php echo esc_html( sprintf( __( 'pagato %s', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ) ) ); ?></span>
+								<?php endif; ?>
+							</td>
+							<td><?php self::badge( $b['status'] ); ?></td>
+							<td class="lu3g-muted"><?php echo esc_html( self::local_time( $b['created_at'] ) ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+		<?php
+		self::pagination( $total, $per, $paged );
+		self::close();
+	}
+
+	private static function page_detail( int $id ): void {
+		global $wpdb;
+		$b = LU3G_Booking_Bookings::get( $id );
+		self::open( $b ? sprintf( __( 'Prenotazione #%d', 'lu3g-booking' ), $id ) : __( 'Prenotazione non trovata', 'lu3g-booking' ), self::url( '-list' ) );
+		if ( ! $b ) {
+			self::close();
+			return;
+		}
+		$log = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . LU3G_Booking_DB::table( 'log' ) . ' WHERE booking_id = %d ORDER BY id ASC', $id ), ARRAY_A );
+		$balance = (int) $b['amount_total'] - (int) $b['amount_paid'];
+		?>
+		<div class="lu3g-detail-head">
+			<?php self::badge( $b['status'] ); ?>
+			<span class="lu3g-muted"><?php echo esc_html( self::status_help( $b ) ); ?></span>
+		</div>
+
+		<div class="lu3g-cols lu3g-cols--3">
+			<section class="lu3g-card">
+				<header class="lu3g-card__head"><h2><?php esc_html_e( 'Soggiorno', 'lu3g-booking' ); ?></h2></header>
+				<div class="lu3g-kv">
+					<?php
+					self::kv( __( 'Alloggio', 'lu3g-booking' ), '<a href="' . esc_url( (string) get_edit_post_link( (int) $b['dimora_id'] ) ) . '">' . esc_html( get_the_title( (int) $b['dimora_id'] ) ) . '</a>' );
+					self::kv( __( 'Arrivo', 'lu3g-booking' ), esc_html( self::long_date( $b['arrival'] ) ) );
+					self::kv( __( 'Partenza', 'lu3g-booking' ), esc_html( self::long_date( $b['departure'] ) ) );
+					self::kv( __( 'Notti', 'lu3g-booking' ), (string) LU3G_Booking_Pricing::nights( $b['arrival'], $b['departure'] ) );
+					self::kv( __( 'Ospiti', 'lu3g-booking' ), (string) (int) $b['guests'] );
+					?>
+				</div>
+			</section>
+
+			<section class="lu3g-card">
+				<header class="lu3g-card__head"><h2><?php esc_html_e( 'Ospite', 'lu3g-booking' ); ?></h2></header>
+				<div class="lu3g-kv">
+					<?php
+					self::kv( __( 'Nome', 'lu3g-booking' ), esc_html( $b['first_name'] . ' ' . $b['last_name'] ) );
+					self::kv( __( 'Email', 'lu3g-booking' ), '<a href="mailto:' . esc_attr( $b['email'] ) . '">' . esc_html( $b['email'] ) . '</a>' );
+					self::kv( __( 'Telefono', 'lu3g-booking' ), $b['phone'] ? '<a href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', $b['phone'] ) ) . '">' . esc_html( $b['phone'] ) . '</a>' : '—' );
+					?>
+				</div>
+				<?php if ( $b['notes'] ) : ?>
+					<blockquote class="lu3g-note"><?php echo nl2br( esc_html( $b['notes'] ) ); ?></blockquote>
+				<?php endif; ?>
+			</section>
+
+			<section class="lu3g-card">
+				<header class="lu3g-card__head"><h2><?php esc_html_e( 'Pagamento', 'lu3g-booking' ); ?></h2></header>
+				<div class="lu3g-kv">
+					<?php
+					self::kv( __( 'Soggiorno', 'lu3g-booking' ), esc_html( LU3G_Booking_Pricing::format( (int) $b['amount_stay'] ) ) );
+					if ( (int) $b['amount_tax'] ) {
+						self::kv( __( 'Tassa di soggiorno', 'lu3g-booking' ), esc_html( LU3G_Booking_Pricing::format( (int) $b['amount_tax'] ) ) );
+					}
+					self::kv( '<strong>' . esc_html__( 'Totale', 'lu3g-booking' ) . '</strong>', '<strong>' . esc_html( LU3G_Booking_Pricing::format( (int) $b['amount_total'] ) ) . '</strong>' );
+					self::kv( __( 'Pagato', 'lu3g-booking' ), esc_html( LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ) ) );
+					if ( $balance > 0 && in_array( $b['status'], array( 'pagata', 'confermata' ), true ) ) {
+						self::kv( __( 'Saldo da incassare', 'lu3g-booking' ), '<span class="lu3g-warn">' . esc_html( LU3G_Booking_Pricing::format( $balance ) ) . '</span>' );
+					}
+					self::kv( __( 'Metodo', 'lu3g-booking' ), esc_html( 'stripe' === $b['provider'] ? 'Stripe' : ( 'paypal' === $b['provider'] ? 'PayPal' : '—' ) ) );
+					self::kv( __( 'Riferimento', 'lu3g-booking' ), self::payment_link( $b ) );
+					self::kv( __( 'Beds24', 'lu3g-booking' ), $b['channel_ref'] ? '<code>' . esc_html( $b['channel_ref'] ) . '</code>' : '—' );
+					?>
+				</div>
+			</section>
+		</div>
+
+		<section class="lu3g-card">
+			<header class="lu3g-card__head"><h2><?php esc_html_e( 'Cronologia', 'lu3g-booking' ); ?></h2></header>
+			<ol class="lu3g-timeline">
+				<li><time><?php echo esc_html( self::local_time( $b['created_at'] ) ); ?></time><span><?php esc_html_e( 'Richiesta ricevuta dal sito', 'lu3g-booking' ); ?></span></li>
+				<?php foreach ( $log as $r ) : ?>
+					<li class="is-<?php echo esc_attr( $r['level'] ); ?>"><time><?php echo esc_html( self::local_time( $r['created_at'] ) ); ?></time><span><?php echo esc_html( $r['message'] ); ?></span></li>
+				<?php endforeach; ?>
+			</ol>
+		</section>
+
+		<p class="lu3g-help"><?php esc_html_e( 'Rimborsi e cancellazioni si fanno a mano dal pannello Stripe o PayPal e in Beds24.', 'lu3g-booking' ); ?></p>
+		<?php
+		self::close();
+	}
+
+	/* =========================================================
+	 * Impostazioni
+	 * ========================================================= */
+
+	private static function tabs(): array {
+		return array(
+			'generale'  => __( 'Generale', 'lu3g-booking' ),
+			'pagamenti' => __( 'Pagamenti e prezzi', 'lu3g-booking' ),
+			'channel'   => __( 'Channel manager', 'lu3g-booking' ),
+			'aspetto'   => __( 'Aspetto', 'lu3g-booking' ),
+		);
+	}
+
+	public static function page_settings(): void {
+		$tabs = self::tabs();
+		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'generale';
+		$tab  = isset( $tabs[ $tab ] ) ? $tab : 'generale';
+		$s    = LU3G_Booking_Settings::all();
+		$n    = LU3G_Booking_Settings::OPTION;
+
+		self::open( __( 'Impostazioni', 'lu3g-booking' ) );
+		if ( isset( $_GET['settings-updated'] ) ) {
+			echo '<div class="lu3g-flash">' . esc_html__( 'Impostazioni salvate.', 'lu3g-booking' ) . '</div>';
+		}
+		?>
+		<nav class="lu3g-tabs">
+			<?php foreach ( $tabs as $k => $label ) : ?>
+				<a class="<?php echo $tab === $k ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-settings', array( 'tab' => $k ) ) ); ?>"><?php echo esc_html( $label ); ?></a>
+			<?php endforeach; ?>
+		</nav>
+
+		<form method="post" action="options.php" class="lu3g-card lu3g-form">
+			<?php settings_fields( 'lu3g_booking' ); ?>
+			<input type="hidden" name="<?php echo esc_attr( $n ); ?>[_tab]" value="<?php echo esc_attr( $tab ); ?>">
+			<input type="hidden" name="_wp_http_referer" value="<?php echo esc_attr( self::url( '-settings', array( 'tab' => $tab ) ) ); ?>">
+
+			<?php if ( 'generale' === $tab ) : ?>
+				<?php
+				self::field( __( 'Nome della struttura', 'lu3g-booking' ), self::input( "{$n}[brand_name]", get_option( $n )['brand_name'] ?? '', 'text', get_bloginfo( 'name' ) ), __( 'Usato nelle email e nella pagina di pagamento. Vuoto = nome del sito.', 'lu3g-booking' ) );
+				self::field( __( 'Email del gestore', 'lu3g-booking' ), self::input( "{$n}[manager_email]", $s['manager_email'], 'email' ), __( 'Riceve una copia di ogni prenotazione e gli avvisi di problemi.', 'lu3g-booking' ) );
+				self::field( __( 'Pagina di esito', 'lu3g-booking' ), wp_dropdown_pages( array( 'name' => "{$n}[result_page_id]", 'selected' => (int) $s['result_page_id'], 'show_option_none' => __( '— scegli —', 'lu3g-booking' ), 'option_none_value' => 0, 'echo' => 0 ) ), __( 'La pagina che contiene lo shortcode [lu3g_booking_result]. L\'ospite ci arriva dopo il pagamento.', 'lu3g-booking' ) );
+				self::field( __( 'Indirizzo della Privacy Policy', 'lu3g-booking' ), self::input( "{$n}[privacy_url]", $s['privacy_url'], 'url' ) );
+				self::section( __( 'Alloggi', 'lu3g-booking' ) );
+				self::field( __( 'Tipo di contenuto', 'lu3g-booking' ), self::select( "{$n}[post_type]", $s['post_type'], self::post_types() ), __( 'Il tipo di contenuto che rappresenta gli alloggi prenotabili.', 'lu3g-booking' ) );
+				self::field( __( 'Campo "ospiti massimi"', 'lu3g-booking' ), self::input( "{$n}[meta_guests]", $s['meta_guests'] ), __( 'Nome del campo personalizzato con il numero massimo di ospiti (se vuoto: 10).', 'lu3g-booking' ) );
+				self::field( __( 'Campo "non disponibile"', 'lu3g-booking' ), self::input( "{$n}[meta_unavailable]", $s['meta_unavailable'] ), __( 'Interruttore (es. JetEngine switcher): se attivo, il calendario dell\'alloggio mostra un avviso al posto del modulo e il sito rifiuta preventivi e prenotazioni. Con WPML basta attivarlo nella lingua principale.', 'lu3g-booking' ) );
+				self::section( __( 'Regole di prenotazione', 'lu3g-booking' ) );
+				self::field( __( 'Soggiorno minimo', 'lu3g-booking' ), self::input( "{$n}[min_nights]", $s['min_nights'], 'number' ) . ' ' . esc_html__( 'notti', 'lu3g-booking' ) );
+				self::field( __( 'Prenotabile fino a', 'lu3g-booking' ), self::input( "{$n}[max_days_ahead]", $s['max_days_ahead'], 'number' ) . ' ' . esc_html__( 'giorni da oggi', 'lu3g-booking' ), __( 'Il calendario mostra al massimo 13 mesi.', 'lu3g-booking' ) );
+				self::field( __( 'Blocco delle date', 'lu3g-booking' ), self::input( "{$n}[hold_minutes]", $s['hold_minutes'], 'number' ) . ' ' . esc_html__( 'minuti', 'lu3g-booking' ), __( 'Quanto restano bloccate le date mentre l\'ospite paga. Minimo 30 (limite di Stripe).', 'lu3g-booking' ) );
+				?>
+			<?php elseif ( 'pagamenti' === $tab ) : ?>
+				<?php
+				self::field( __( 'Metodi di pagamento', 'lu3g-booking' ),
+					self::toggle( "{$n}[stripe_enabled]", (bool) $s['stripe_enabled'], __( 'Stripe (carte)', 'lu3g-booking' ), LU3G_Booking_Stripe::configured() ? ( ( LU3G_Booking_Stripe::test_mode() ? __( 'chiavi di test', 'lu3g-booking' ) : __( 'chiavi live', 'lu3g-booking' ) ) . ' · ' . ( LU3G_Booking_Stripe::embedded() ? __( 'pagamento nel sito', 'lu3g-booking' ) : __( 'pagina di Stripe', 'lu3g-booking' ) ) ) : __( 'chiavi mancanti', 'lu3g-booking' ) )
+					. self::toggle( "{$n}[paypal_enabled]", (bool) $s['paypal_enabled'], 'PayPal', LU3G_Booking_PayPal::configured() ? ( 'live' === LU3G_Booking_Settings::secret( 'LU3G_BOOKING_PAYPAL_ENV' ) ? __( 'live', 'lu3g-booking' ) : __( 'sandbox', 'lu3g-booking' ) ) : __( 'chiavi mancanti', 'lu3g-booking' ) ),
+					__( 'Un metodo compare nel modulo solo se è attivo qui e le sue chiavi sono in wp-config.php.', 'lu3g-booking' )
+				);
+				self::field( __( 'Pagamento online', 'lu3g-booking' ), self::select( "{$n}[payment_mode]", $s['payment_mode'], array( 'full' => __( 'Totale alla prenotazione', 'lu3g-booking' ), 'deposit' => __( 'Acconto', 'lu3g-booking' ) ) ) . ' <span class="lu3g-inline">' . self::input( "{$n}[deposit_percent]", $s['deposit_percent'], 'number' ) . ' ' . esc_html__( '% di acconto', 'lu3g-booking' ) . '</span>', __( 'Con l\'acconto il saldo si incassa a parte (in struttura o con un link di pagamento).', 'lu3g-booking' ) );
+				self::section( __( 'Tassa di soggiorno', 'lu3g-booking' ) );
+				self::field( __( 'Modalità', 'lu3g-booking' ), self::select( "{$n}[tax_mode]", $s['tax_mode'], array( 'none' => __( 'Non indicata', 'lu3g-booking' ), 'onsite' => __( 'Indicata, pagata in struttura', 'lu3g-booking' ), 'online' => __( 'Inclusa nel pagamento online', 'lu3g-booking' ) ) ) );
+				self::field( __( 'Importo', 'lu3g-booking' ), str_replace( 'regular-text', 'small-text', self::input( "{$n}[tax_per_night]", $s['tax_per_night'], 'text' ) ) . ' ' . esc_html__( '€ per ospite per notte', 'lu3g-booking' ) );
+				self::field( __( 'Notti massime tassate', 'lu3g-booking' ), self::input( "{$n}[tax_max_nights]", $s['tax_max_nights'], 'number' ), __( '0 = nessun limite.', 'lu3g-booking' ) );
+				self::section( __( 'Solo per le prove (channel "Locale")', 'lu3g-booking' ) );
+				self::field( __( 'Campo "prezzo a notte"', 'lu3g-booking' ), self::input( "{$n}[meta_price]", $s['meta_price'] ), __( 'Con Beds24 i prezzi arrivano dalle tariffe di Beds24 e questo campo non si usa.', 'lu3g-booking' ) );
+				?>
+			<?php elseif ( 'channel' === $tab ) : ?>
+				<?php
+				self::field( __( 'Channel manager', 'lu3g-booking' ), self::select( "{$n}[channel]", $s['channel'], array( 'locale' => __( 'Locale (solo prove, nessuna sincronizzazione)', 'lu3g-booking' ), 'beds24' => 'Beds24' ) ), __( 'Con Beds24 il calendario del sito, Airbnb e Booking.com restano allineati.', 'lu3g-booking' ) );
+				self::field( __( 'Campo "ID camera Beds24"', 'lu3g-booking' ), self::input( "{$n}[meta_room]", $s['meta_room'] ), __( 'Nome del campo personalizzato dell\'alloggio con l\'ID della camera in Beds24.', 'lu3g-booking' ) );
+				self::field( __( 'Provenienza', 'lu3g-booking' ), self::input( "{$n}[beds24_referer]", get_option( $n )['beds24_referer'] ?? '', 'text', 'Sito ' . LU3G_Booking_Settings::brand() ), __( 'Come appaiono in Beds24 le prenotazioni arrivate dal sito.', 'lu3g-booking' ) );
+				self::section( __( 'Stati delle prenotazioni in Beds24', 'lu3g-booking' ) );
+				echo '<p class="lu3g-help lu3g-help--block">' . esc_html__( 'Da verificare con l\'account di prova: lo stato del blocco deve chiudere le date su Booking.com e Airbnb.', 'lu3g-booking' ) . '</p>';
+				self::field( __( 'Blocco durante il pagamento', 'lu3g-booking' ), self::input( "{$n}[beds24_status_hold]", $s['beds24_status_hold'] ) );
+				self::field( __( 'Confermata', 'lu3g-booking' ), self::input( "{$n}[beds24_status_confirmed]", $s['beds24_status_confirmed'] ) );
+				self::field( __( 'Cancellata', 'lu3g-booking' ), self::input( "{$n}[beds24_status_cancelled]", $s['beds24_status_cancelled'] ) );
+				?>
+			<?php else : ?>
+				<?php
+				self::field( __( 'Colore principale', 'lu3g-booking' ), self::color( "{$n}[color_accent]", $s['color_accent'] ), __( 'Pulsante, date scelte, dettagli.', 'lu3g-booking' ) );
+				self::field( __( 'Colore del testo', 'lu3g-booking' ), self::color( "{$n}[color_text]", $s['color_text'] ) );
+				self::field( __( 'Colore di sfondo', 'lu3g-booking' ), self::color( "{$n}[color_bg]", $s['color_bg'] ), __( 'Sfondo di calendario e campi.', 'lu3g-booking' ) );
+				self::field( __( 'Arrotondamento angoli', 'lu3g-booking' ), self::input( "{$n}[radius]", $s['radius'], 'number' ) . ' px', __( '0 = angoli vivi.', 'lu3g-booking' ) );
+				echo '<p class="lu3g-help lu3g-help--block">' . esc_html__( 'Font e dimensioni del testo arrivano dal tema. Per altri ritocchi si possono sovrascrivere le variabili CSS --lu3g-bk-* (vedi README).', 'lu3g-booking' ) . '</p>';
+				?>
+				<div class="lu3g-preview" style="<?php echo esc_attr( sprintf( '--a:%s;--t:%s;--b:%s;--r:%dpx', $s['color_accent'], $s['color_text'], $s['color_bg'], (int) $s['radius'] ) ); ?>">
+					<span class="lu3g-preview__label"><?php esc_html_e( 'Anteprima', 'lu3g-booking' ); ?></span>
+					<div class="lu3g-preview__days"><i>12</i><i class="s">13</i><i class="r">14</i><i class="r">15</i><i class="s">16</i><i class="x">17</i></div>
+					<span class="lu3g-preview__btn"><?php esc_html_e( 'Prenota e paga', 'lu3g-booking' ); ?></span>
+				</div>
+			<?php endif; ?>
+
+			<div class="lu3g-form__foot"><?php submit_button( __( 'Salva le modifiche', 'lu3g-booking' ), 'primary', 'submit', false ); ?></div>
+		</form>
+		<?php
+		self::close();
+	}
+
+	/* =========================================================
+	 * Registro
+	 * ========================================================= */
+
+	public static function page_log(): void {
+		global $wpdb;
+		$t     = LU3G_Booking_DB::table( 'log' );
+		$level = isset( $_GET['livello'] ) ? sanitize_key( wp_unslash( $_GET['livello'] ) ) : '';
+		$paged = max( 1, isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1 );
+		$per   = 50;
+		$where = in_array( $level, array( 'info', 'warning', 'error' ), true ) ? $wpdb->prepare( 'WHERE level = %s', $level ) : '';
+		$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$t} {$where}" );
+		$rows  = $wpdb->get_results( "SELECT * FROM {$t} {$where} ORDER BY id DESC LIMIT {$per} OFFSET " . (int) ( ( $paged - 1 ) * $per ), ARRAY_A );
+		$labels = array( '' => __( 'Tutto', 'lu3g-booking' ), 'error' => __( 'Errori', 'lu3g-booking' ), 'warning' => __( 'Avvisi', 'lu3g-booking' ), 'info' => __( 'Informazioni', 'lu3g-booking' ) );
+
+		self::open( __( 'Registro', 'lu3g-booking' ) );
+		?>
+		<nav class="lu3g-pills">
+			<?php foreach ( $labels as $k => $label ) : ?>
+				<a class="<?php echo $level === $k ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-log', array( 'livello' => $k ?: null ) ) ); ?>"><?php echo esc_html( $label ); ?></a>
+			<?php endforeach; ?>
+		</nav>
+		<div class="lu3g-card lu3g-card--flush">
+			<table class="lu3g-table lu3g-table--log">
+				<thead><tr><th><?php esc_html_e( 'Quando', 'lu3g-booking' ); ?></th><th></th><th><?php esc_html_e( 'Prenotazione', 'lu3g-booking' ); ?></th><th><?php esc_html_e( 'Messaggio', 'lu3g-booking' ); ?></th></tr></thead>
+				<tbody>
+					<?php if ( ! $rows ) : ?>
+						<tr><td colspan="4" class="lu3g-empty"><?php esc_html_e( 'Il registro è vuoto.', 'lu3g-booking' ); ?></td></tr>
+					<?php endif; ?>
+					<?php foreach ( $rows as $r ) : ?>
+						<tr class="is-<?php echo esc_attr( $r['level'] ); ?>">
+							<td class="lu3g-muted lu3g-nowrap"><?php echo esc_html( self::local_time( $r['created_at'] ) ); ?></td>
+							<td><i class="lu3g-dot lu3g-dot--<?php echo esc_attr( array( 'error' => 'red', 'warning' => 'amber' )[ $r['level'] ] ?? 'grey' ); ?>" title="<?php echo esc_attr( $r['level'] ); ?>"></i></td>
+							<td><?php echo $r['booking_id'] ? '<a href="' . esc_url( self::url( '-list', array( 'id' => (int) $r['booking_id'] ) ) ) . '">#' . (int) $r['booking_id'] . '</a>' : '<span class="lu3g-muted">—</span>'; ?></td>
+							<td><?php echo esc_html( $r['message'] ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+		<?php
+		self::pagination( $total, $per, $paged );
+		self::close();
+	}
+
+	/* =========================================================
+	 * Controllo della configurazione
+	 * ========================================================= */
+
+	/** @return array<int, array{state:string,label:string,detail:string}> state: ok | warn | error | off */
+	public static function checks(): array {
+		$s   = LU3G_Booking_Settings::all();
+		$out = array();
+		$add = static function ( string $state, string $label, string $detail = '' ) use ( &$out ) {
+			$out[] = compact( 'state', 'label', 'detail' );
+		};
+		$has = static fn( string $c ) => '' !== LU3G_Booking_Settings::secret( $c );
+
+		// Channel manager.
+		if ( 'beds24' === $s['channel'] ) {
+			$add( $has( 'LU3G_BOOKING_BEDS24_REFRESH_TOKEN' ) ? 'ok' : 'error', 'Beds24', $has( 'LU3G_BOOKING_BEDS24_REFRESH_TOKEN' ) ? __( 'Collegato tramite refresh token.', 'lu3g-booking' ) : __( 'Manca LU3G_BOOKING_BEDS24_REFRESH_TOKEN in wp-config.php.', 'lu3g-booking' ) );
+			$add( $has( 'LU3G_BOOKING_BEDS24_WEBHOOK_KEY' ) ? 'ok' : 'error', __( 'Webhook Beds24', 'lu3g-booking' ), $has( 'LU3G_BOOKING_BEDS24_WEBHOOK_KEY' ) ? __( 'Chiave presente.', 'lu3g-booking' ) : __( 'Manca LU3G_BOOKING_BEDS24_WEBHOOK_KEY: il sito non riceve gli aggiornamenti da Beds24.', 'lu3g-booking' ) );
+		} else {
+			$add( 'warn', __( 'Channel manager', 'lu3g-booking' ), __( '"Locale": nessuna sincronizzazione con Airbnb e Booking.com. Solo per prove.', 'lu3g-booking' ) );
+		}
+
+		// Alloggi.
+		$units = LU3G_Booking_Bookings::dimore_ids();
+		if ( ! $units ) {
+			$add( 'error', __( 'Alloggi', 'lu3g-booking' ), sprintf( __( 'Nessun contenuto pubblicato di tipo "%s".', 'lu3g-booking' ), $s['post_type'] ) );
+		} else {
+			$meta    = 'beds24' === $s['channel'] ? $s['meta_room'] : $s['meta_price'];
+			$missing = array_filter( $units, static fn( $id ) => '' === trim( (string) get_post_meta( $id, $meta, true ) ) );
+			if ( $missing ) {
+				$names = implode( ', ', array_map( 'get_the_title', $missing ) );
+				$add( 'error', __( 'Alloggi', 'lu3g-booking' ), 'beds24' === $s['channel']
+					? sprintf( __( 'Senza ID camera Beds24: %s.', 'lu3g-booking' ), $names )
+					: sprintf( __( 'Senza prezzo a notte: %s.', 'lu3g-booking' ), $names ) );
+			} else {
+				$add( 'ok', __( 'Alloggi', 'lu3g-booking' ), sprintf( _n( '%d alloggio pronto.', '%d alloggi pronti.', count( $units ), 'lu3g-booking' ), count( $units ) ) );
+			}
+		}
+
+		// Pagamenti.
+		$providers = LU3G_Booking_Bookings::enabled_providers();
+		if ( $s['stripe_enabled'] ) {
+			if ( LU3G_Booking_Stripe::configured() ) {
+				$add( LU3G_Booking_Stripe::test_mode() ? 'warn' : 'ok', 'Stripe', LU3G_Booking_Stripe::test_mode() ? __( 'Modalità test: nessun addebito reale.', 'lu3g-booking' ) : __( 'Modalità live.', 'lu3g-booking' ) );
+				if ( LU3G_Booking_Stripe::embedded() ) {
+					$add( 'ok', __( 'Pagamento nel sito', 'lu3g-booking' ), __( 'Attivo (carta, Apple Pay, Google Pay). Per Apple Pay il dominio va registrato in Stripe → Impostazioni → Domini dei metodi di pagamento.', 'lu3g-booking' ) );
+				} else {
+					$add( 'warn', __( 'Pagamento nel sito', 'lu3g-booking' ), '' === LU3G_Booking_Settings::secret( 'LU3G_BOOKING_STRIPE_PUBLISHABLE' )
+						? __( 'Manca LU3G_BOOKING_STRIPE_PUBLISHABLE: l\'ospite paga sulla pagina di Stripe e poi torna al sito.', 'lu3g-booking' )
+						: __( 'La chiave pubblicabile non corrisponde alla segreta (test con test, live con live): si usa la pagina di Stripe.', 'lu3g-booking' ) );
+				}
+			} else {
+				$add( 'error', 'Stripe', __( 'Mancano LU3G_BOOKING_STRIPE_SECRET e/o LU3G_BOOKING_STRIPE_WEBHOOK_SECRET.', 'lu3g-booking' ) );
+			}
+		} else {
+			$add( 'off', 'Stripe', __( 'Disattivato.', 'lu3g-booking' ) );
+		}
+		if ( $s['paypal_enabled'] ) {
+			if ( LU3G_Booking_PayPal::configured() ) {
+				$live = 'live' === LU3G_Booking_Settings::secret( 'LU3G_BOOKING_PAYPAL_ENV' );
+				$add( $live ? 'ok' : 'warn', 'PayPal', $live ? __( 'Modalità live.', 'lu3g-booking' ) : __( 'Modalità sandbox.', 'lu3g-booking' ) );
+			} else {
+				$add( 'error', 'PayPal', __( 'Mancano LU3G_BOOKING_PAYPAL_CLIENT_ID, _SECRET e/o _WEBHOOK_ID.', 'lu3g-booking' ) );
+			}
+		} else {
+			$add( 'off', 'PayPal', __( 'Disattivato.', 'lu3g-booking' ) );
+		}
+		if ( ! $providers ) {
+			$add( 'error', __( 'Modulo di prenotazione', 'lu3g-booking' ), __( 'Nessun metodo di pagamento pronto: il modulo non compare sul sito.', 'lu3g-booking' ) );
+		}
+
+		// Pagine.
+		$page = (int) $s['result_page_id'];
+		if ( ! $page || 'publish' !== get_post_status( $page ) ) {
+			$add( 'error', __( 'Pagina di esito', 'lu3g-booking' ), __( 'Non scelta: dopo il pagamento l\'ospite torna alla home.', 'lu3g-booking' ) );
+		} else {
+			$add( 'ok', __( 'Pagina di esito', 'lu3g-booking' ), get_the_title( $page ) );
+		}
+		$add( $s['privacy_url'] ? 'ok' : 'warn', __( 'Privacy Policy', 'lu3g-booking' ), $s['privacy_url'] ? '' : __( 'Indirizzo non impostato.', 'lu3g-booking' ) );
+
+		// Cron.
+		$next = wp_next_scheduled( LU3G_Booking_Cron::HOOK );
+		if ( ! $next ) {
+			$add( 'error', __( 'Controllo a tempo', 'lu3g-booking' ), __( 'Non programmato: disattiva e riattiva il plugin.', 'lu3g-booking' ) );
+		} elseif ( ! defined( 'DISABLE_WP_CRON' ) || ! DISABLE_WP_CRON ) {
+			$add( 'warn', __( 'Controllo a tempo', 'lu3g-booking' ), __( 'Usa WP-Cron, che parte solo con le visite. Consigliato un cron vero sul server (vedi README).', 'lu3g-booking' ) );
+		} else {
+			$add( 'ok', __( 'Controllo a tempo', 'lu3g-booking' ), __( 'Cron del server attivo.', 'lu3g-booking' ) );
+		}
+		return $out;
+	}
+
+	private static function checklist( array $checks ): void {
+		echo '<ul class="lu3g-checks">';
+		foreach ( $checks as $c ) {
+			printf(
+				'<li class="is-%1$s"><i aria-hidden="true"></i><span><strong>%2$s</strong>%3$s</span></li>',
+				esc_attr( $c['state'] ),
+				esc_html( $c['label'] ),
+				$c['detail'] ? '<span>' . esc_html( $c['detail'] ) . '</span>' : ''
+			);
+		}
+		echo '</ul>';
+	}
+
+	/* =========================================================
+	 * Pezzi di interfaccia
+	 * ========================================================= */
+
+	public static function statuses(): array {
+		return array(
+			'confermata' => array( __( 'Confermata', 'lu3g-booking' ), 'green' ),
+			'pagata'     => array( __( 'Pagata, da confermare', 'lu3g-booking' ), 'blue' ),
+			'hold'       => array( __( 'In attesa di pagamento', 'lu3g-booking' ), 'amber' ),
+			'scaduta'    => array( __( 'Scaduta', 'lu3g-booking' ), 'grey' ),
+			'annullata'  => array( __( 'Annullata', 'lu3g-booking' ), 'grey' ),
+			'rimborsata' => array( __( 'Rimborsata', 'lu3g-booking' ), 'red' ),
+		);
+	}
+
+	private static function status_help( array $b ): string {
+		switch ( $b['status'] ) {
+			case 'hold':
+				return sprintf( __( 'Date bloccate fino alle %s in attesa del pagamento.', 'lu3g-booking' ), $b['hold_expires_at'] ? self::local_time( $b['hold_expires_at'], 'H:i' ) : '—' );
+			case 'pagata':
+				return __( 'Pagamento ricevuto, conferma in Beds24 non ancora riuscita: il sito riprova ogni minuto.', 'lu3g-booking' );
+			case 'confermata':
+				return __( 'Pagata e confermata nel channel manager.', 'lu3g-booking' );
+			case 'scaduta':
+				return __( 'Tempo di pagamento scaduto: date rilasciate.', 'lu3g-booking' );
+			case 'annullata':
+				return __( 'Pagamento annullato o non riuscito: date rilasciate.', 'lu3g-booking' );
+			case 'rimborsata':
+				return __( 'Pagamento arrivato quando le date non erano più libere: rimborsato.', 'lu3g-booking' );
+		}
+		return '';
+	}
+
+	private static function badge( string $status ): void {
+		$s = self::statuses()[ $status ] ?? array( $status, 'grey' );
+		printf( '<span class="lu3g-badge lu3g-badge--%s">%s</span>', esc_attr( $s[1] ), esc_html( $s[0] ) );
+	}
+
+	private static function stat( string $label, string $value, string $tone = '' ): void {
+		printf( '<div class="lu3g-stat%s"><span>%s</span><strong>%s</strong></div>', $tone ? ' is-' . esc_attr( $tone ) : '', esc_html( $label ), esc_html( $value ) );
+	}
+
+	private static function kv( string $k, string $v ): void {
+		echo '<div class="lu3g-kv__row"><span class="lu3g-kv__k">' . wp_kses_post( $k ) . '</span><span class="lu3g-kv__v">' . $v . '</span></div>'; // $v già sanificato dal chiamante
+	}
+
+	private static function copy( string $text ): string {
+		return '<code class="lu3g-copy" onclick="navigator.clipboard&&navigator.clipboard.writeText(this.textContent);this.classList.add(\'is-copied\');" title="' . esc_attr__( 'Clic per copiare', 'lu3g-booking' ) . '">' . esc_html( $text ) . '</code>';
+	}
+
+	private static function payment_link( array $b ): string {
+		$ref = (string) ( $b['payment_ref'] ?: $b['provider_ref'] );
+		if ( '' === $ref ) {
+			return '—';
+		}
+		if ( 'stripe' === $b['provider'] && str_starts_with( $ref, 'pi_' ) ) {
+			$url = 'https://dashboard.stripe.com/' . ( LU3G_Booking_Stripe::test_mode() ? 'test/' : '' ) . 'payments/' . rawurlencode( $ref );
+			return '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener"><code>' . esc_html( $ref ) . '</code> ↗</a>';
+		}
+		return '<code>' . esc_html( $ref ) . '</code>';
+	}
+
+	private static function open( string $title, string $back = '' ): void {
+		echo '<div class="wrap lu3g-admin">';
+		echo '<header class="lu3g-head"><div class="lu3g-head__brand"><span class="lu3g-logo" aria-hidden="true"></span><span>LU3G Booking</span></div>';
+		echo '<h1 class="lu3g-head__title">';
+		if ( $back ) {
+			echo '<a class="lu3g-back" href="' . esc_url( $back ) . '" aria-label="' . esc_attr__( 'Indietro', 'lu3g-booking' ) . '">←</a>';
+		}
+		echo esc_html( $title ) . '</h1></header>';
+		// schede tra le pagine del pannello (con LU3G Hub sono l'unico modo per passare da una all'altra)
+		$current = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
+		echo '<nav class="lu3g-nav" aria-label="' . esc_attr__( 'Sezioni di LU3G Booking', 'lu3g-booking' ) . '">';
+		foreach ( self::pages() as $suffix => $p ) {
+			$on = ( self::SLUG . $suffix ) === $current;
+			echo '<a class="lu3g-nav__item' . ( $on ? ' is-active' : '' ) . '" href="' . esc_url( self::url( $suffix ) ) . '"' . ( $on ? ' aria-current="page"' : '' ) . '>' . esc_html( $p[0] ) . '</a>';
+		}
+		echo '</nav>';
+		echo '<hr class="wp-header-end">';
+	}
+
+	private static function close(): void {
+		echo '<footer class="lu3g-foot">LU3G Booking ' . esc_html( LU3G_BOOKING_VERSION ) . '</footer></div>';
+	}
+
+	private static function section( string $title ): void {
+		echo '<h3 class="lu3g-form__section">' . esc_html( $title ) . '</h3>';
+	}
+
+	private static function field( string $label, string $html, string $help = '' ): void {
+		echo '<div class="lu3g-field"><div class="lu3g-field__label">' . esc_html( $label ) . '</div><div class="lu3g-field__control">' . $html; // $html già sanificato
+		if ( $help ) {
+			echo '<p class="lu3g-help">' . esc_html( $help ) . '</p>';
+		}
+		echo '</div></div>';
+	}
+
+	private static function input( string $name, $value, string $type = 'text', string $placeholder = '' ): string {
+		return sprintf(
+			'<input type="%s" name="%s" value="%s" class="%s"%s%s>',
+			esc_attr( $type ),
+			esc_attr( $name ),
+			esc_attr( (string) $value ),
+			'number' === $type ? 'small-text' : 'regular-text',
+			$placeholder ? ' placeholder="' . esc_attr( $placeholder ) . '"' : '',
+			'number' === $type ? ' min="0"' : ''
+		);
+	}
+
+	private static function color( string $name, string $value ): string {
+		return sprintf( '<input type="text" name="%s" value="%s" class="lu3g-color" data-default-color="%s">', esc_attr( $name ), esc_attr( $value ), esc_attr( $value ) );
+	}
+
+	private static function select( string $name, $value, array $options ): string {
+		$html = '<select name="' . esc_attr( $name ) . '">';
+		foreach ( $options as $k => $label ) {
+			$html .= '<option value="' . esc_attr( $k ) . '" ' . selected( $value, $k, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		return $html . '</select>';
+	}
+
+	private static function toggle( string $name, bool $on, string $label, string $note ): string {
+		return sprintf(
+			'<label class="lu3g-toggle"><input type="checkbox" name="%s" value="1"%s><span class="lu3g-toggle__ui" aria-hidden="true"></span><span>%s</span><em>%s</em></label>',
+			esc_attr( $name ),
+			$on ? ' checked' : '',
+			esc_html( $label ),
+			esc_html( $note )
+		);
+	}
+
+	private static function post_types(): array {
+		$out = array();
+		foreach ( get_post_types( array( 'public' => true ), 'objects' ) as $pt ) {
+			if ( 'attachment' !== $pt->name ) {
+				$out[ $pt->name ] = $pt->labels->name . ' (' . $pt->name . ')';
+			}
+		}
+		$current = (string) LU3G_Booking_Settings::get( 'post_type' );
+		if ( ! isset( $out[ $current ] ) ) {
+			$out[ $current ] = $current;
+		}
+		return $out;
+	}
+
+	private static function pagination( int $total, int $per, int $paged ): void {
+		$pages = (int) ceil( $total / $per );
+		if ( $pages < 2 ) {
+			return;
+		}
+		echo '<nav class="lu3g-pages">' . paginate_links( array(
+			'base'      => add_query_arg( 'paged', '%#%' ),
+			'format'    => '',
+			'current'   => $paged,
+			'total'     => $pages,
+			'prev_text' => '‹',
+			'next_text' => '›',
+		) ) . '</nav>';
+	}
+
+	private static function url( string $suffix = '', array $args = array() ): string {
+		$args = array_filter( $args, static fn( $v ) => null !== $v && '' !== $v );
+		return add_query_arg( array_merge( array( 'page' => self::SLUG . $suffix ), $args ), admin_url( 'admin.php' ) );
+	}
+
+	private static function count_status( string $status ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . LU3G_Booking_DB::table( 'bookings' ) . ' WHERE status = %s', $status ) );
+	}
+
+	private static function local_time( string $gmt, string $format = '' ): string {
+		return get_date_from_gmt( $gmt, $format ?: 'j M Y, H:i' );
+	}
+
+	private static function long_date( string $ymd ): string {
+		return wp_date( 'l j F Y', strtotime( $ymd . ' 12:00:00' ) );
+	}
+
+	private static function range_label( array $b ): string {
+		$a = strtotime( $b['arrival'] . ' 12:00' );
+		$d = strtotime( $b['departure'] . ' 12:00' );
+		return wp_date( 'j M', $a ) . ' → ' . wp_date( 'j M Y', $d );
+	}
+
+	private static function nights_label( array $b ): string {
+		$n = LU3G_Booking_Pricing::nights( $b['arrival'], $b['departure'] );
+		return sprintf( _n( '%d notte', '%d notti', $n, 'lu3g-booking' ), $n );
+	}
+}
