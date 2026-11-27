@@ -444,6 +444,36 @@
 .lu3g-bk-result__details dt { color: var(--lu3g-bk-muted); }
 .lu3g-bk-result__details dd { margin: 0; text-align: right; }
 
+/* cerchio e spunta che si disegnano */
+.lu3g-bk-result .lu3g-bk-result__icon.is-drawn {
+	width: 64px;
+	height: 64px;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	animation: none;
+	color: var(--lu3g-bk-accent);
+}
+.lu3g-bk-result__icon.is-drawn svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.lu3g-bk-result__icon.is-drawn circle { stroke-dasharray: 164; stroke-dashoffset: 164; transform: rotate(-90deg); transform-origin: center; animation: lu3g-bk-draw 600ms cubic-bezier(.2, .7, .2, 1) forwards; }
+.lu3g-bk-result__icon.is-drawn path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: lu3g-bk-draw 450ms cubic-bezier(.2, .7, .2, 1) 450ms forwards; }
+@keyframes lu3g-bk-draw { to { stroke-dashoffset: 0; } }
+.lu3g-bk-result__back {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 48px;
+	margin-top: 24px;
+	padding: 0 24px;
+	border-radius: var(--lu3g-bk-radius);
+	background: var(--lu3g-bk-accent);
+	color: var(--lu3g-bk-on-accent);
+	text-decoration: none;
+}
+.lu3g-bk-result__back:hover { color: var(--lu3g-bk-on-accent); filter: brightness(.92); }
+
 @media (prefers-reduced-motion: reduce) {
 	.lu3g-bk *, .lu3g-bk-result__icon { animation: none !important; transition: none !important; }
+	.lu3g-bk-result__icon.is-drawn circle,
+	.lu3g-bk-result__icon.is-drawn path { stroke-dashoffset: 0; }
 }

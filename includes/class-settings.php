@@ -44,8 +44,10 @@ class LU3G_Booking_Settings {
 			'manager_email'       => get_option( 'admin_email' ),
 			'result_page_id'      => 0,             // pagina con lo shortcode [lu3g_booking_result]
 			'privacy_url'         => '',
+			'contact_url'         => '',            // pagina "Scrivici" mostrata negli errori del modulo (vuoto = nessun link)
+			'layout'              => 'wizard',      // wizard (procedura guidata in 4 passi) | classic (modulo su una pagina)
 			// Aspetto del modulo (si possono anche sovrascrivere le variabili CSS --lu3g-bk-*).
-			'color_accent'        => '#777d62',
+			'color_accent'        => '#6b7255',     // con il bianco sopra: contrasto 5:1
 			'color_text'          => '#2b2b27',
 			'color_bg'            => '#ffffff',
 			'radius'              => 0,
@@ -149,6 +151,12 @@ class LU3G_Booking_Settings {
 			if ( $has( $k ) ) {
 				$out[ $k ] = sanitize_key( $in[ $k ] ) ?: $d[ $k ];
 			}
+		}
+		if ( $has( 'layout' ) ) {
+			$out['layout'] = in_array( $in['layout'], array( 'wizard', 'classic' ), true ) ? $in['layout'] : 'wizard';
+		}
+		if ( $has( 'contact_url' ) ) {
+			$out['contact_url'] = esc_url_raw( (string) $in['contact_url'] );
 		}
 		if ( $has( 'brand_name' ) ) {
 			$out['brand_name'] = sanitize_text_field( $in['brand_name'] );

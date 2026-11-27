@@ -129,12 +129,22 @@ class LU3G_Booking_REST {
 			'da_pagare_ora'  => LU3G_Booking_Pricing::format( $q['due_now'] ),
 			'saldo'          => $q['balance'] ? LU3G_Booking_Pricing::format( $q['balance'] ) : '',
 			'metodi'         => LU3G_Booking_Bookings::enabled_providers(),
+			// stessi importi in centesimi: il modulo li usa solo per mostrarli (conteggio animato), il server ricalcola sempre
+			'centesimi'      => array(
+				'soggiorno'     => (int) $q['stay'],
+				'tassa'         => (int) $q['tax'],
+				'tassa_in_loco' => (int) $q['tax_onsite'],
+				'totale'        => (int) $q['total'],
+				'da_pagare_ora' => (int) $q['due_now'],
+				'saldo'         => (int) $q['balance'],
+			),
+			'valuta'         => (string) LU3G_Booking_Settings::get( 'currency' ),
 		), 200 );
 	}
 
 	public static function book( WP_REST_Request $r ) {
 		$in = $r->get_json_params() ?: $r->get_body_params();
-		if ( ! wp_verify_nonce( (string) ( $in['nonce'] ?? '' ), 'lu3g_prenota' ) ) {
+		if ( ! wp_verify_nonce( (string) ( $in['nonce'] ?? '' ), 'lu3g_booking' ) /* stesso nonce creato dal modulo (prima 'lu3g_prenota': non combaciava) */ ) {
 			return self::error( new WP_Error( 'lu3g_nonce', 'Sessione scaduta: ricarica la pagina e riprova.' ), 403 );
 		}
 		if ( ! empty( $in['sito_web'] ) ) { // campo trappola per i bot
@@ -178,6 +188,7 @@ class LU3G_Booking_REST {
 		return new WP_REST_Response( array(
 			'stato'    => $b['status'],
 			'dimora'   => get_the_title( (int) $b['dimora_id'] ),
+			'url'      => get_permalink( (int) $b['dimora_id'] ), // per tornare al modulo dopo un pagamento annullato
 			'arrivo'   => $b['arrival'],
 			'partenza' => $b['departure'],
 			'ospiti'   => (int) $b['guests'],

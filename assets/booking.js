@@ -16,6 +16,12 @@
 	/* ---------- Utilità ---------- */
 
 	function api( path, opts ) {
+		opts = opts || {};
+		opts.credentials = 'same-origin';
+		if ( cfg.restNonce ) {
+			// con il nonce wp_rest la REST API riconosce l'utente collegato e il nonce del modulo combacia
+			opts.headers = Object.assign( {}, opts.headers, { 'X-WP-Nonce': cfg.restNonce } );
+		}
 		return fetch( cfg.api + path, opts ).then( function ( r ) {
 			return r.json().catch( function () {
 				return {};
@@ -700,7 +706,27 @@
 		var title = box.querySelector( '.lu3g-bk-result__title' );
 		var text = box.querySelector( '.lu3g-bk-result__text' );
 		var details = box.querySelector( '.lu3g-bk-result__details' );
+		var iconBox = box.querySelector( '.lu3g-bk-result__icon' );
 		var tries = 0;
+		var drawn = false;
+		var back = null;
+		/** Cerchio e spunta che si disegnano (si animano solo con il movimento consentito). */
+		function drawCheck() {
+			if ( drawn || ! iconBox ) {
+				return;
+			}
+			drawn = true;
+			iconBox.classList.add( 'is-drawn' );
+			iconBox.innerHTML = '<svg viewBox="0 0 56 56" aria-hidden="true" focusable="false"><circle cx="28" cy="28" r="26"/><path d="M17 29l7.5 7.5L40 21"/></svg>';
+		}
+		function backLink( url ) {
+			if ( back || ! url ) {
+				return;
+			}
+			back = el( 'a', 'lu3g-bk-result__back', T.resBack );
+			back.href = url + ( url.indexOf( '?' ) < 0 ? '?' : '&' ) + 'lu3g=ripresa';
+			box.appendChild( back );
+		}
 		function row( k, v ) {
 			details.appendChild( el( 'dt', '', k ) );
 			details.appendChild( el( 'dd', '', v ) );
@@ -715,7 +741,11 @@
 				row( T.resUnit, s.dimora );
 				row( T.resDates, fmt( s.arrivo, { day: 'numeric', month: 'long' } ) + ' → ' + fmt( s.partenza, { day: 'numeric', month: 'long', year: 'numeric' } ) );
 				row( T.resGuests, String( s.ospiti ) );
+				if ( s.stato === 'annullata' || s.stato === 'scaduta' ) {
+					backLink( s.url );
+				}
 				if ( s.stato === 'confermata' || s.stato === 'pagata' ) {
+					drawCheck();
 					row( T.resPaid, s.pagato );
 					if ( s.pagato !== s.totale ) {
 						row( T.resTotal, s.totale );

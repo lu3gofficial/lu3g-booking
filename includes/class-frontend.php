@@ -2,7 +2,10 @@
 /**
  * Shortcode (in Elementor: widget "Shortcode"):
  *   [lu3g_booking]          modulo di prenotazione con calendario. Sulla pagina di un alloggio usa
- *                           l'alloggio corrente, altrove mostra la scelta. Attributo opzionale id="123".
+ *                           l'alloggio corrente, altrove mostra la scelta. Attributi opzionali id="123" e
+ *                           layout="wizard|classic" (predefinito: impostazione "Layout del modulo").
+ *                           La procedura guidata vale per un solo alloggio: con la scelta tra più alloggi
+ *                           si usa sempre il layout classico.
  *   [lu3g_booking_result]   pagina di esito del pagamento (da scegliere in LU3G Booking → Impostazioni).
  *
  * Aspetto: colori e arrotondamento si scelgono nelle impostazioni (scheda Aspetto) e diventano
@@ -19,13 +22,15 @@ class LU3G_Booking_Frontend {
 		add_shortcode( 'lu3g_booking_result', array( __CLASS__, 'result' ) );
 	}
 
-	private static function assets(): void {
+	public static function assets(): void {
 		$s = LU3G_Booking_Settings::all();
 		wp_enqueue_style( 'lu3g-booking', LU3G_BOOKING_URL . 'assets/booking.css', array(), LU3G_BOOKING_VERSION );
 		wp_enqueue_script( 'lu3g-booking', LU3G_BOOKING_URL . 'assets/booking.js', array(), LU3G_BOOKING_VERSION, true );
 		wp_localize_script( 'lu3g-booking', 'LU3G_BOOKING', array(
 			'api'       => esc_url_raw( rest_url( LU3G_Booking_REST::NS ) ),
 			'nonce'     => wp_create_nonce( 'lu3g_booking' ),
+			// con l'intestazione X-WP-Nonce la REST API riconosce l'utente collegato, così il nonce sopra combacia
+			'restNonce' => wp_create_nonce( 'wp_rest' ),
 			'today'     => wp_date( 'Y-m-d' ),
 			'maxDays'   => min( 395, (int) $s['max_days_ahead'] ),
 			'minNights' => (int) $s['min_nights'],
@@ -59,7 +64,7 @@ class LU3G_Booking_Frontend {
 				'genericError'  => __( 'Errore, riprova.', 'lu3g-booking' ),
 				'missing'       => __( 'Completa i campi obbligatori evidenziati.', 'lu3g-booking' ),
 				'res'           => array(
-					'confermata' => array( __( 'Prenotazione confermata', 'lu3g-booking' ), __( 'Ti abbiamo inviato un\'email con il riepilogo.', 'lu3g-booking' ) ),
+					'confermata' => array( __( 'Le tue date sono confermate', 'lu3g-booking' ), __( 'Ti abbiamo inviato un\'email con il riepilogo.', 'lu3g-booking' ) ),
 					'pagata'     => array( __( 'Pagamento ricevuto', 'lu3g-booking' ), __( 'Stiamo completando la conferma: riceverai un\'email a breve.', 'lu3g-booking' ) ),
 					'hold'       => array( __( 'Verifica del pagamento', 'lu3g-booking' ), __( 'Attendi qualche secondo, la pagina si aggiorna da sola.', 'lu3g-booking' ) ),
 					'scaduta'    => array( __( 'Tempo scaduto', 'lu3g-booking' ), __( 'Il tempo per il pagamento è scaduto e le date sono state rilasciate.', 'lu3g-booking' ) ),
@@ -75,6 +80,7 @@ class LU3G_Booking_Frontend {
 				'resGuests'     => __( 'Ospiti', 'lu3g-booking' ),
 				'resPaid'       => __( 'Pagato', 'lu3g-booking' ),
 				'resTotal'      => __( 'Totale', 'lu3g-booking' ),
+				'resBack'       => __( 'Torna alla prenotazione', 'lu3g-booking' ),
 			),
 		) );
 		wp_add_inline_style( 'lu3g-booking', sprintf(
@@ -92,12 +98,12 @@ class LU3G_Booking_Frontend {
 		return '<div class="lu3g-bk lu3g-bk--notice" role="status"><p class="lu3g-bk__notice-title">' . esc_html( $title ) . '</p><p>' . esc_html( $text ) . '</p></div>';
 	}
 
-	private static function max_guests( int $id ): int {
+	public static function max_guests( int $id ): int {
 		return absint( get_post_meta( $id, LU3G_Booking_Settings::meta( 'guests' ), true ) ) ?: 10;
 	}
 
 	public static function form( $atts ): string {
-		$atts      = shortcode_atts( array( 'id' => 0, 'dimora' => 0 ), $atts, 'lu3g_booking' );
+		$atts      = shortcode_atts( array( 'id' => 0, 'dimora' => 0, 'layout' => '' ), $atts, 'lu3g_booking' );
 		$post_type = LU3G_Booking_Settings::get( 'post_type' );
 		$unit      = absint( $atts['id'] ) ?: absint( $atts['dimora'] ) ?: ( get_post_type() === $post_type ? get_the_ID() : 0 );
 		$units     = $unit ? array( $unit ) : LU3G_Booking_Bookings::dimore_ids();
@@ -125,6 +131,10 @@ class LU3G_Booking_Frontend {
 			}
 			// Anteprima per l'amministratore: il calendario si vede, il pagamento no (il server rifiuta comunque).
 			$preview = '<p class="lu3g-bk__preview">' . esc_html__( 'Anteprima visibile solo agli amministratori: il pagamento non è attivo finché non inserisci le chiavi in wp-config.php (LU3G Booking → Panoramica). I visitatori vedono un avviso al posto del modulo.', 'lu3g-booking' ) . '</p>';
+		}
+		$layout = in_array( $atts['layout'], array( 'wizard', 'classic' ), true ) ? $atts['layout'] : (string) LU3G_Booking_Settings::get( 'layout' );
+		if ( 'classic' !== $layout && 1 === count( $units ) ) {
+			return LU3G_Booking_Wizard::render( (int) $units[0], $providers, $preview );
 		}
 		self::assets();
 		$privacy = LU3G_Booking_Settings::get( 'privacy_url' );

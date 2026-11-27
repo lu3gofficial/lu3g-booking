@@ -436,6 +436,7 @@ class LU3G_Booking_Admin {
 				self::field( __( 'Email del gestore', 'lu3g-booking' ), self::input( "{$n}[manager_email]", $s['manager_email'], 'email' ), __( 'Riceve una copia di ogni prenotazione e gli avvisi di problemi.', 'lu3g-booking' ) );
 				self::field( __( 'Pagina di esito', 'lu3g-booking' ), wp_dropdown_pages( array( 'name' => "{$n}[result_page_id]", 'selected' => (int) $s['result_page_id'], 'show_option_none' => __( '— scegli —', 'lu3g-booking' ), 'option_none_value' => 0, 'echo' => 0 ) ), __( 'La pagina che contiene lo shortcode [lu3g_booking_result]. L\'ospite ci arriva dopo il pagamento.', 'lu3g-booking' ) );
 				self::field( __( 'Indirizzo della Privacy Policy', 'lu3g-booking' ), self::input( "{$n}[privacy_url]", $s['privacy_url'], 'url' ) );
+				self::field( __( 'Pagina di contatto', 'lu3g-booking' ), self::input( "{$n}[contact_url]", $s['contact_url'], 'url' ), __( 'Il link "Scrivici" che l\'ospite vede se la disponibilità non si legge o la prenotazione online non è attiva. Vuoto = nessun link.', 'lu3g-booking' ) );
 				self::section( __( 'Alloggi', 'lu3g-booking' ) );
 				self::field( __( 'Tipo di contenuto', 'lu3g-booking' ), self::select( "{$n}[post_type]", $s['post_type'], self::post_types() ), __( 'Il tipo di contenuto che rappresenta gli alloggi prenotabili.', 'lu3g-booking' ) );
 				self::field( __( 'Campo "ospiti massimi"', 'lu3g-booking' ), self::input( "{$n}[meta_guests]", $s['meta_guests'] ), __( 'Nome del campo personalizzato con il numero massimo di ospiti (se vuoto: 10).', 'lu3g-booking' ) );
@@ -473,7 +474,8 @@ class LU3G_Booking_Admin {
 				?>
 			<?php else : ?>
 				<?php
-				self::field( __( 'Colore principale', 'lu3g-booking' ), self::color( "{$n}[color_accent]", $s['color_accent'] ), __( 'Pulsante, date scelte, dettagli.', 'lu3g-booking' ) );
+				self::field( __( 'Layout del modulo', 'lu3g-booking' ), self::select( "{$n}[layout]", $s['layout'], array( 'wizard' => __( 'Procedura guidata in 4 passi', 'lu3g-booking' ), 'classic' => __( 'Classico, tutto in una pagina', 'lu3g-booking' ) ) ), __( 'Si può cambiare anche per un solo modulo: [lu3g_booking layout="classic"].', 'lu3g-booking' ) );
+				self::field( __( 'Colore principale', 'lu3g-booking' ), self::color( "{$n}[color_accent]", $s['color_accent'] ), __( 'Pulsante, date scelte, dettagli. Il testo bianco sopra deve restare leggibile: scegli un colore abbastanza scuro.', 'lu3g-booking' ) );
 				self::field( __( 'Colore del testo', 'lu3g-booking' ), self::color( "{$n}[color_text]", $s['color_text'] ) );
 				self::field( __( 'Colore di sfondo', 'lu3g-booking' ), self::color( "{$n}[color_bg]", $s['color_bg'] ), __( 'Sfondo di calendario e campi.', 'lu3g-booking' ) );
 				self::field( __( 'Arrotondamento angoli', 'lu3g-booking' ), self::input( "{$n}[radius]", $s['radius'], 'number' ) . ' px', __( '0 = angoli vivi.', 'lu3g-booking' ) );

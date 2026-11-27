@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+- Nuovo modulo come procedura guidata in 4 passi (Date · Ospiti · Dati · Pagamento): un mese alla volta, anteprima del periodo, pagamento Stripe dentro la scheda, PayPal con ritorno ai dati già compilati, animazioni discrete (disattivate con "riduci movimento"), uso completo da tastiera e da telefono.
+- Impostazione "Layout del modulo" (Aspetto): procedura guidata o classico. Per un solo modulo: `[lu3g_booking layout="classic"]`.
+- Impostazione "Pagina di contatto" (Generale) per il link "Scrivici" negli avvisi.
+- Il prezzo a notte e il soggiorno minimo per giorno compaiono se /disponibilita li restituisce (arriveranno da Beds24 nella 0.6.0).
+- Pagina di esito: spunta animata e pulsante "Torna alla prenotazione" dopo un pagamento annullato o scaduto.
+- Corretto: il nonce di /prenota non combaciava con quello del modulo; le chiamate inviano ora anche X-WP-Nonce.
+- /preventivo restituisce anche gli importi in centesimi e la valuta, /stato l'indirizzo della dimora.
+
 ## 0.4.0
 - Prima versione pubblicata su GitHub: si installa e si aggiorna da LU3G Hub e dalla Bacheca, senza caricare lo zip.
 - Il pannello sta sotto il menu LU3G (con LU3G Hub), con le schede Panoramica, Prenotazioni, Impostazioni e Registro. Senza Hub resta la voce "LU3G Booking".
