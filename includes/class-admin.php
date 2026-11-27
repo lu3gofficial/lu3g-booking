@@ -13,7 +13,7 @@ class LU3G_Booking_Admin {
 	const CAP  = 'manage_options';
 
 	public static function init(): void {
-		// priorità 20: dopo LU3G Hub (10), così il suo menu "LU3G" esiste già
+		// priorità 20: il menu Dimore esiste già, così la voce si mette subito sotto
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( LU3G_BOOKING_FILE ), array( __CLASS__, 'action_links' ) );
@@ -32,42 +32,40 @@ class LU3G_Booking_Admin {
 	}
 
 	/**
-	 * Menu che ospita il pannello: quello del tipo di contenuto degli alloggi (Dimore), se esiste e ha un menu.
-	 * Altrimenti '' e il pannello ha una voce principale sua.
+	 * Posizione nel menu laterale: subito sotto il menu degli alloggi (Dimore), se c'è; altrimenti 26.
+	 * WordPress ordina le voci per chiave, quindi una chiave come "26.5" cade tra la 26 e la 27.
 	 */
-	private static function parent(): string {
-		$pt  = (string) LU3G_Booking_Settings::get( 'post_type' );
-		$obj = $pt ? get_post_type_object( $pt ) : null;
-		if ( ! $obj || ! $obj->show_ui || true !== $obj->show_in_menu ) {
-			return '';
+	private static function position(): string {
+		global $menu;
+		$pt   = (string) LU3G_Booking_Settings::get( 'post_type' );
+		$slug = 'post' === $pt ? 'edit.php' : 'edit.php?post_type=' . $pt;
+		foreach ( (array) $menu as $key => $item ) {
+			if ( isset( $item[2] ) && $slug === $item[2] ) {
+				$pos = (float) $key + 0.5;
+				while ( isset( $menu[ (string) $pos ] ) ) {
+					$pos += 0.01;
+				}
+				return (string) $pos;
+			}
 		}
-		return 'post' === $pt ? 'edit.php' : 'edit.php?post_type=' . $pt;
+		return '26';
 	}
 
 	/**
-	 * Una sola voce "LU3G Booking" nel menu Dimore (dalla 0.5.3; prima stava nel menu LU3G). Le altre pagine
-	 * si raggiungono dalle schede in cima al pannello e sono registrate come pagine nascoste (genitore vuoto):
-	 * toglierle dal menu con remove_submenu_page() cambiava il nome dell'hook e WordPress rispondeva
-	 * "Non hai il permesso" (fino alla 0.5.0). Gli indirizzi admin.php?page=lu3g-booking… restano gli stessi.
-	 * Riserva, se il tipo di contenuto non ha menu: voce principale "LU3G Booking" con le sue sottovoci.
+	 * Voce principale "Prenotazioni" con l'icona del calendario, subito sotto Dimore (dalla 0.5.4).
+	 * Le altre pagine si raggiungono dalle schede in cima al pannello e sono registrate come pagine nascoste
+	 * (genitore vuoto): toglierle dal menu con remove_submenu_page() cambiava il nome dell'hook e WordPress
+	 * rispondeva "Non hai il permesso" (fino alla 0.5.0). Gli indirizzi admin.php?page=lu3g-booking… non cambiano.
 	 */
 	public static function menu(): void {
-		$hold   = self::count_status( 'hold' ) + self::count_status( 'pagata' );
-		$badge  = $hold ? ' <span class="awaiting-mod">' . (int) $hold . '</span>' : '';
-		$parent = self::parent();
-		if ( $parent ) {
-			foreach ( self::pages() as $suffix => $p ) {
-				if ( '' === $suffix ) {
-					add_submenu_page( $parent, 'LU3G Booking – ' . $p[0], 'LU3G Booking' . $badge, self::CAP, self::SLUG, array( __CLASS__, $p[1] ) );
-				} else {
-					add_submenu_page( '', 'LU3G Booking – ' . $p[0], $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
-				}
-			}
-			return;
-		}
-		add_menu_page( 'LU3G Booking', 'LU3G Booking' . $badge, self::CAP, self::SLUG, array( __CLASS__, 'page_dashboard' ), 'dashicons-calendar-alt', 26 );
+		$hold  = self::count_status( 'hold' ) + self::count_status( 'pagata' );
+		$badge = $hold ? ' <span class="awaiting-mod">' . (int) $hold . '</span>' : '';
 		foreach ( self::pages() as $suffix => $p ) {
-			add_submenu_page( self::SLUG, $p[0], $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
+			if ( '' === $suffix ) {
+				add_menu_page( 'LU3G Booking – ' . $p[0], __( 'Prenotazioni', 'lu3g-booking' ) . $badge, self::CAP, self::SLUG, array( __CLASS__, $p[1] ), 'dashicons-calendar-alt', self::position() );
+			} else {
+				add_submenu_page( '', 'LU3G Booking – ' . $p[0], $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
+			}
 		}
 	}
 
@@ -76,15 +74,13 @@ class LU3G_Booking_Admin {
 		return 0 === strpos( $page, self::SLUG );
 	}
 
-	/** Sulle pagine del pannello resta aperto il menu Dimore. */
+	/** Sulle pagine del pannello resta evidenziata la voce "Prenotazioni". */
 	public static function parent_file( $file ) {
-		$parent = self::parent();
-		return $parent && self::on_panel() ? $parent : $file;
+		return self::on_panel() ? self::SLUG : $file;
 	}
 
-	/** Sulle pagine del pannello resta evidenziata la voce "LU3G Booking". */
 	public static function submenu_file( $file ) {
-		return self::parent() && self::on_panel() ? self::SLUG : $file;
+		return self::on_panel() ? self::SLUG : $file;
 	}
 
 	public static function assets( string $hook ): void {

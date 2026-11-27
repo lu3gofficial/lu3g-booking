@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.4
+- Il pannello ha una voce principale "Prenotazioni" con l'icona del calendario, subito sotto Dimore nel menu laterale (non più sottomenu). Gli indirizzi delle pagine restano gli stessi.
+
 ## 0.5.3
 - Il pannello sta nel menu degli alloggi (Dimore → LU3G Booking) invece che nel menu LU3G. Gli indirizzi delle pagine restano gli stessi.
 - Gli avvisi di WordPress e degli altri plugin compaiono sopra le schede, non più tra le schede e il contenuto.

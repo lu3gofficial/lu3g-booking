@@ -4,7 +4,7 @@ Plugin WordPress per prenotare e pagare online case vacanza e piccole strutture,
 Nato per il sito I Pomi, ora con nome e impostazioni generiche (riusabile su altri siti).
 Architettura: `architettura-prenotazioni.md` nei file del progetto I Pomi.
 
-**Versione:** 0.5.1 (27/11/2026). Corrette le pagine Prenotazioni, Impostazioni e Registro sotto il menu LU3G. 0.5.0: Nuova procedura guidata in 4 passi (Date, Ospiti, Dati, Pagamento), scelta in Impostazioni → Aspetto → Layout del modulo o con `[lu3g_booking layout="classic"]`. 0.4.0: Pubblicato su GitHub e gestito da LU3G Hub; pannello sotto il menu LU3G. 0.3.1: Alloggi "non disponibili" (campo `pm_non_disponibile`, configurabile): avviso al posto del modulo e prenotazione rifiutata anche dal server. Senza chiavi di pagamento i visitatori vedono "Prenotazione online in arrivo", gli amministratori un'anteprima del calendario. Traduzione inglese del modulo (en_US, en_GB). 0.3.0: Pagamento Stripe dentro il sito (Embedded Checkout: carta, Apple Pay, Google Pay). 0.2.0: nuova interfaccia per l'ospite e nuovo pannello in wp-admin.
+**Versione:** 0.5.4 (27/11/2026). Voce di menu principale "Prenotazioni" con l'icona del calendario, subito sotto Dimore. 0.5.3: avvisi di WordPress sopra le schede del pannello. 0.5.2: corretto il calendario che non leggeva la disponibilità. 0.5.1: corrette le pagine Prenotazioni, Impostazioni e Registro sotto il menu LU3G. 0.5.0: Nuova procedura guidata in 4 passi (Date, Ospiti, Dati, Pagamento), scelta in Impostazioni → Aspetto → Layout del modulo o con `[lu3g_booking layout="classic"]`. 0.4.0: Pubblicato su GitHub e gestito da LU3G Hub; pannello sotto il menu LU3G. 0.3.1: Alloggi "non disponibili" (campo `pm_non_disponibile`, configurabile): avviso al posto del modulo e prenotazione rifiutata anche dal server. Senza chiavi di pagamento i visitatori vedono "Prenotazione online in arrivo", gli amministratori un'anteprima del calendario. Traduzione inglese del modulo (en_US, en_GB). 0.3.0: Pagamento Stripe dentro il sito (Embedded Checkout: carta, Apple Pay, Google Pay). 0.2.0: nuova interfaccia per l'ospite e nuovo pannello in wp-admin.
 Guida passo passo ai collegamenti: `accessi-stripe-beds24.md` nei file del progetto I Pomi.
 **Non ancora provato con Beds24, Stripe e PayPal veri.** Sostituisce "Pomi Prenotazioni" 0.1.0 (mai installato).
 
@@ -19,7 +19,7 @@ Guida passo passo ai collegamenti: `accessi-stripe-beds24.md` nei file del proge
 ## Installazione
 
 1. Carica `lu3g-booking.zip` da Plugin → Aggiungi nuovo → Carica plugin (login fatto da una persona) e attivalo.
-2. In **LU3G Booking → Impostazioni → Generale** scegli il tipo di contenuto degli alloggi (su I Pomi: `dimore`) e i nomi dei campi personalizzati. Predefiniti, già pensati per I Pomi (JetEngine):
+2. In **Prenotazioni → Impostazioni → Generale** scegli il tipo di contenuto degli alloggi (su I Pomi: `dimore`) e i nomi dei campi personalizzati. Predefiniti, già pensati per I Pomi (JetEngine):
    - `pm_beds24_room_id` (testo): ID della camera in Beds24 (scheda Channel manager)
    - `pm_ospiti_max` (numero): ospiti massimi
    - `pm_prezzo_notte` (numero): solo per le prove con il channel "Locale" (scheda Pagamenti)
