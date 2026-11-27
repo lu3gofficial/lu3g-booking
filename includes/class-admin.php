@@ -31,23 +31,34 @@ class LU3G_Booking_Admin {
 		);
 	}
 
-	private static function hub(): bool {
-		return ! empty( $GLOBALS['admin_page_hooks']['lu3g-hub'] );
+	/**
+	 * Menu che ospita il pannello: quello del tipo di contenuto degli alloggi (Dimore), se esiste e ha un menu.
+	 * Altrimenti '' e il pannello ha una voce principale sua.
+	 */
+	private static function parent(): string {
+		$pt  = (string) LU3G_Booking_Settings::get( 'post_type' );
+		$obj = $pt ? get_post_type_object( $pt ) : null;
+		if ( ! $obj || ! $obj->show_ui || true !== $obj->show_in_menu ) {
+			return '';
+		}
+		return 'post' === $pt ? 'edit.php' : 'edit.php?post_type=' . $pt;
 	}
 
 	/**
-	 * Con LU3G Hub: una sola voce "LU3G Booking" sotto il menu LU3G; le altre pagine si raggiungono dalle schede
-	 * in cima al pannello. Sono registrate come pagine nascoste (genitore vuoto): toglierle dal menu con
-	 * remove_submenu_page() cambiava il nome dell'hook e WordPress rispondeva "Non hai il permesso" (fino alla 0.5.0).
-	 * Senza Hub (riserva): voce principale "LU3G Booking" con le sue sottovoci.
+	 * Una sola voce "LU3G Booking" nel menu Dimore (dalla 0.5.3; prima stava nel menu LU3G). Le altre pagine
+	 * si raggiungono dalle schede in cima al pannello e sono registrate come pagine nascoste (genitore vuoto):
+	 * toglierle dal menu con remove_submenu_page() cambiava il nome dell'hook e WordPress rispondeva
+	 * "Non hai il permesso" (fino alla 0.5.0). Gli indirizzi admin.php?page=lu3g-booking… restano gli stessi.
+	 * Riserva, se il tipo di contenuto non ha menu: voce principale "LU3G Booking" con le sue sottovoci.
 	 */
 	public static function menu(): void {
-		$hold  = self::count_status( 'hold' ) + self::count_status( 'pagata' );
-		$badge = $hold ? ' <span class="awaiting-mod">' . (int) $hold . '</span>' : '';
-		if ( self::hub() ) {
+		$hold   = self::count_status( 'hold' ) + self::count_status( 'pagata' );
+		$badge  = $hold ? ' <span class="awaiting-mod">' . (int) $hold . '</span>' : '';
+		$parent = self::parent();
+		if ( $parent ) {
 			foreach ( self::pages() as $suffix => $p ) {
 				if ( '' === $suffix ) {
-					add_submenu_page( 'lu3g-hub', 'LU3G Booking – ' . $p[0], 'LU3G Booking' . $badge, self::CAP, self::SLUG, array( __CLASS__, $p[1] ) );
+					add_submenu_page( $parent, 'LU3G Booking – ' . $p[0], 'LU3G Booking' . $badge, self::CAP, self::SLUG, array( __CLASS__, $p[1] ) );
 				} else {
 					add_submenu_page( '', 'LU3G Booking – ' . $p[0], $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
 				}
@@ -60,22 +71,20 @@ class LU3G_Booking_Admin {
 		}
 	}
 
-	/** Sulle pagine nascoste resta aperto il menu LU3G. */
-	public static function parent_file( $file ) {
+	private static function on_panel(): bool {
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
-		if ( self::hub() && 0 === strpos( $page, self::SLUG ) ) {
-			return 'lu3g-hub';
-		}
-		return $file;
+		return 0 === strpos( $page, self::SLUG );
 	}
 
-	/** Sulle pagine nascoste resta evidenziata la voce "LU3G Booking". */
+	/** Sulle pagine del pannello resta aperto il menu Dimore. */
+	public static function parent_file( $file ) {
+		$parent = self::parent();
+		return $parent && self::on_panel() ? $parent : $file;
+	}
+
+	/** Sulle pagine del pannello resta evidenziata la voce "LU3G Booking". */
 	public static function submenu_file( $file ) {
-		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
-		if ( self::hub() && 0 === strpos( $page, self::SLUG ) ) {
-			return self::SLUG;
-		}
-		return $file;
+		return self::parent() && self::on_panel() ? self::SLUG : $file;
 	}
 
 	public static function assets( string $hook ): void {
@@ -725,7 +734,9 @@ class LU3G_Booking_Admin {
 			echo '<a class="lu3g-back" href="' . esc_url( $back ) . '" aria-label="' . esc_attr__( 'Indietro', 'lu3g-booking' ) . '">←</a>';
 		}
 		echo esc_html( $title ) . '</h1></header>';
-		// schede tra le pagine del pannello (con LU3G Hub sono l'unico modo per passare da una all'altra)
+		// gli avvisi di WordPress e degli altri plugin vanno qui, sopra le schede, non tra le schede e il contenuto
+		echo '<hr class="wp-header-end">';
+		// schede tra le pagine del pannello (sono l'unico modo per passare da una all'altra)
 		$current = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
 		echo '<nav class="lu3g-nav" aria-label="' . esc_attr__( 'Sezioni di LU3G Booking', 'lu3g-booking' ) . '">';
 		foreach ( self::pages() as $suffix => $p ) {
@@ -733,7 +744,6 @@ class LU3G_Booking_Admin {
 			echo '<a class="lu3g-nav__item' . ( $on ? ' is-active' : '' ) . '" href="' . esc_url( self::url( $suffix ) ) . '"' . ( $on ? ' aria-current="page"' : '' ) . '>' . esc_html( $p[0] ) . '</a>';
 		}
 		echo '</nav>';
-		echo '<hr class="wp-header-end">';
 	}
 
 	private static function close(): void {

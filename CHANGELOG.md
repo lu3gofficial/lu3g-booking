@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+- Il pannello sta nel menu degli alloggi (Dimore → LU3G Booking) invece che nel menu LU3G. Gli indirizzi delle pagine restano gli stessi.
+- Gli avvisi di WordPress e degli altri plugin compaiono sopra le schede, non più tra le schede e il contenuto.
+
 ## 0.5.2
 - Corretto: il calendario chiedeva la disponibilità fino al 2101 e mostrava "Non riusciamo a leggere la disponibilità" (WordPress passa i numeri della configurazione come testo). Stesso problema evitato anche nel modulo classico.
 - Corretto: con la disponibilità non leggibile la barra in basso restava su "Carico la disponibilità…".
