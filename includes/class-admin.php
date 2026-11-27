@@ -18,6 +18,7 @@ class LU3G_Booking_Admin {
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( LU3G_BOOKING_FILE ), array( __CLASS__, 'action_links' ) );
 		add_filter( 'submenu_file', array( __CLASS__, 'submenu_file' ) );
+		add_filter( 'parent_file', array( __CLASS__, 'parent_file' ) );
 	}
 
 	/** Pagine del pannello: suffisso dello slug => [ titolo, funzione ]. */
@@ -36,7 +37,8 @@ class LU3G_Booking_Admin {
 
 	/**
 	 * Con LU3G Hub: una sola voce "LU3G Booking" sotto il menu LU3G; le altre pagine si raggiungono dalle schede
-	 * in cima al pannello (sono registrate e poi tolte dal menu, così restano raggiungibili).
+	 * in cima al pannello. Sono registrate come pagine nascoste (genitore vuoto): toglierle dal menu con
+	 * remove_submenu_page() cambiava il nome dell'hook e WordPress rispondeva "Non hai il permesso" (fino alla 0.5.0).
 	 * Senza Hub (riserva): voce principale "LU3G Booking" con le sue sottovoci.
 	 */
 	public static function menu(): void {
@@ -44,9 +46,10 @@ class LU3G_Booking_Admin {
 		$badge = $hold ? ' <span class="awaiting-mod">' . (int) $hold . '</span>' : '';
 		if ( self::hub() ) {
 			foreach ( self::pages() as $suffix => $p ) {
-				add_submenu_page( 'lu3g-hub', 'LU3G Booking – ' . $p[0], '' === $suffix ? 'LU3G Booking' . $badge : $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
-				if ( '' !== $suffix ) {
-					remove_submenu_page( 'lu3g-hub', self::SLUG . $suffix );
+				if ( '' === $suffix ) {
+					add_submenu_page( 'lu3g-hub', 'LU3G Booking – ' . $p[0], 'LU3G Booking' . $badge, self::CAP, self::SLUG, array( __CLASS__, $p[1] ) );
+				} else {
+					add_submenu_page( '', 'LU3G Booking – ' . $p[0], $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
 				}
 			}
 			return;
@@ -57,7 +60,16 @@ class LU3G_Booking_Admin {
 		}
 	}
 
-	/** Sulle pagine tolte dal menu resta evidenziata la voce "LU3G Booking". */
+	/** Sulle pagine nascoste resta aperto il menu LU3G. */
+	public static function parent_file( $file ) {
+		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
+		if ( self::hub() && 0 === strpos( $page, self::SLUG ) ) {
+			return 'lu3g-hub';
+		}
+		return $file;
+	}
+
+	/** Sulle pagine nascoste resta evidenziata la voce "LU3G Booking". */
 	public static function submenu_file( $file ) {
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
 		if ( self::hub() && 0 === strpos( $page, self::SLUG ) ) {

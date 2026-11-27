@@ -3,7 +3,7 @@
  * Plugin Name: LU3G Booking
  * Plugin URI:  https://github.com/lu3gofficial/lu3g-booking
  * Description: Prenotazione e pagamento online per case vacanza e strutture ricettive. Calendario con disponibilità dal channel manager (Beds24), blocco delle date durante il pagamento, conferma tramite webhook Stripe e PayPal.
- * Version:     0.5.0
+ * Version:     0.5.1
  * Author:      LU3G Agenzia Web
  * Author URI:  https://lu3g.it
  * License:     GPL-2.0-or-later
@@ -19,7 +19,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LU3G_BOOKING_VERSION', '0.5.0' );
+define( 'LU3G_BOOKING_VERSION', '0.5.1' );
 define( 'LU3G_BOOKING_FILE', __FILE__ );
 define( 'LU3G_BOOKING_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LU3G_BOOKING_PATH', LU3G_BOOKING_DIR ); // nome standard dei plugin LU3G

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1
+- Corretto: con LU3G Hub le schede Prenotazioni, Impostazioni e Registro rispondevano "Non hai il permesso di accedere a questa pagina". Ora sono registrate come pagine nascoste e il menu LU3G resta aperto e evidenziato.
+
 ## 0.5.0
 - Nuovo modulo come procedura guidata in 4 passi (Date · Ospiti · Dati · Pagamento): un mese alla volta, anteprima del periodo, pagamento Stripe dentro la scheda, PayPal con ritorno ai dati già compilati, animazioni discrete (disattivate con "riduci movimento"), uso completo da tastiera e da telefono.
 - Impostazione "Layout del modulo" (Aspetto): procedura guidata o classico. Per un solo modulo: `[lu3g_booking layout="classic"]`.
