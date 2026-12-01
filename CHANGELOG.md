@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.7
+- La conferma di "Annulla prenotazione" è una finestra nello stile del pannello invece dell'avviso del browser: riepiloga ospite e date, ricorda l'importo da rimborsare a mano se la prenotazione è pagata, e si chiude con "Torna indietro", Esc o un clic fuori.
+
 ## 0.5.6
 - Nuovo pulsante "Annulla prenotazione" nella scheda della prenotazione (pannello): libera le date nel sito, mette la prenotazione come cancellata in Beds24 (resta nello storico) e scrive tutto nella cronologia. Chiede conferma prima di procedere. Il rimborso resta manuale da Stripe o PayPal.
 - Corretto: le notti minime della camera non arrivavano da Beds24 (l'indirizzo /properties/rooms non è ancora attivo, HTTP 501). Ora si leggono dalla struttura (/properties con tutte le camere).

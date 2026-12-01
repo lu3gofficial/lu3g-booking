@@ -418,14 +418,26 @@ class LU3G_Booking_Admin {
 
 		<?php if ( in_array( $b['status'], LU3G_Booking_Bookings::ACTIVE, true ) ) : ?>
 			<?php $paid = (int) $b['amount_paid'] > 0; ?>
-			<form class="lu3g-cancel" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"
-				onsubmit="return window.confirm(<?php echo esc_attr( wp_json_encode( $paid ? __( 'Annullare la prenotazione? Le date tornano libere sul sito e su Beds24. Il rimborso NON parte da solo: va fatto da Stripe o PayPal.', 'lu3g-booking' ) : __( 'Annullare la prenotazione? Le date tornano libere sul sito e su Beds24.', 'lu3g-booking' ) ) ); ?>);">
-				<input type="hidden" name="action" value="lu3g_booking_cancel">
-				<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
-				<?php wp_nonce_field( 'lu3g_booking_cancel_' . (int) $b['id'] ); ?>
-				<button type="submit" class="button button-secondary lu3g-cancel__btn"><?php esc_html_e( 'Annulla prenotazione', 'lu3g-booking' ); ?></button>
+			<div class="lu3g-cancel">
+				<button type="button" class="button button-secondary lu3g-cancel__btn" onclick="document.getElementById('lu3g-cancel-dialog').showModal()"><?php esc_html_e( 'Annulla prenotazione', 'lu3g-booking' ); ?></button>
 				<span class="lu3g-help"><?php echo esc_html( $paid ? __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico). Il rimborso va fatto a mano da Stripe o PayPal.', 'lu3g-booking' ) : __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico).', 'lu3g-booking' ) ); ?></span>
-			</form>
+			</div>
+			<dialog id="lu3g-cancel-dialog" class="lu3g-modal" aria-labelledby="lu3g-cancel-title" onclick="if(event.target===this)this.close()">
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-modal__box">
+					<h2 id="lu3g-cancel-title" class="lu3g-modal__title"><?php echo esc_html( sprintf( __( 'Annullare la prenotazione #%d?', 'lu3g-booking' ), (int) $b['id'] ) ); ?></h2>
+					<p class="lu3g-modal__text"><?php echo esc_html( sprintf( __( '%1$s, %2$s. Le date tornano libere sul sito e su Beds24; la prenotazione resta nello storico.', 'lu3g-booking' ), trim( $b['first_name'] . ' ' . $b['last_name'] ), self::range_label( $b ) ) ); ?></p>
+					<?php if ( $paid ) : ?>
+						<p class="lu3g-modal__warn"><?php echo esc_html( sprintf( __( 'Il rimborso di %s non parte da solo: va fatto da Stripe o PayPal.', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ) ) ); ?></p>
+					<?php endif; ?>
+					<input type="hidden" name="action" value="lu3g_booking_cancel">
+					<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
+					<?php wp_nonce_field( 'lu3g_booking_cancel_' . (int) $b['id'] ); ?>
+					<div class="lu3g-modal__actions">
+						<button type="button" class="button" autofocus onclick="this.closest('dialog').close()"><?php esc_html_e( 'Torna indietro', 'lu3g-booking' ); ?></button>
+						<button type="submit" class="button button-primary lu3g-modal__danger"><?php esc_html_e( 'Sì, annulla', 'lu3g-booking' ); ?></button>
+					</div>
+				</form>
+			</dialog>
 		<?php else : ?>
 			<p class="lu3g-help"><?php esc_html_e( 'Rimborsi e cancellazioni si fanno a mano dal pannello Stripe o PayPal e in Beds24.', 'lu3g-booking' ); ?></p>
 		<?php endif; ?>
