@@ -277,7 +277,11 @@
 		}
 		function minFor( arrival ) {
 			var m = st.minimum && st.minimum[ arrival ];
-			return Math.max( 1, parseInt( m, 10 ) || parseInt( cfg.minNights, 10 ) || 1 );
+			return Math.max( 1, parseInt( m, 10 ) || minBase() );
+		}
+		// notti minime valide per tutti gli arrivi senza un valore proprio
+		function minBase() {
+			return Math.max( 1, parseInt( st.minBase, 10 ) || parseInt( c.minNights, 10 ) || parseInt( cfg.minNights, 10 ) || 1 );
 		}
 		function rangeFree( a, b ) {
 			for ( var d = a; d < b; d = addDays( d, 1 ) ) {
@@ -511,6 +515,9 @@
 			var sub = ( T.subtitles || [] )[ s ] || '';
 			if ( s === 0 && ! st.prices ) {
 				sub = T.subtitleNoPrices;
+			}
+			if ( s === 0 && minBase() > 1 ) {
+				sub += ' ' + sf( T.minStayFrom, minBase() );
 			}
 			subtitle.textContent = s === 1 ? sf( sub, c.title || '', maxG ) : sub;
 			if ( animate && ! reducedMotion() ) {
@@ -989,6 +996,13 @@
 				st.busy = new Set( d.non_disponibili || [] );
 				st.prices = d.prezzi && typeof d.prezzi === 'object' && Object.keys( d.prezzi ).length ? d.prezzi : null;
 				st.minimum = d.minimo && typeof d.minimo === 'object' ? d.minimo : null;
+				if ( d.minimo_base ) {
+					var before = minBase();
+					st.minBase = d.minimo_base;
+					if ( st.step === 0 && before !== minBase() ) {
+						setHead( false );
+					}
+				}
 				st.loading = false;
 				afterAvailability();
 			} ).catch( function () {

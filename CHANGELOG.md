@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.5
+- Notti minime nel modulo: con Beds24 il plugin legge il soggiorno minimo della camera e le eventuali variazioni per giorno di arrivo (calendario Beds24). Il modulo lo scrive sotto il titolo fin dal primo passo e non lascia scegliere partenze troppo vicine. Vale il valore più alto tra Beds24 e "Soggiorno minimo" nelle impostazioni; se Beds24 non risponde vale quello delle impostazioni. Il server rifiuta comunque i soggiorni troppo brevi, con il numero di notti nel messaggio.
+- Niente più verde fisso nel modulo a passi: intervallo di date, pulsante spento e hover derivano dal colore principale delle impostazioni. Colore principale predefinito: inchiostro #292824.
+- Pagina di esito: riquadro bianco con bordo sottile al posto del fondo grigio, centrato e largo fino a 560 px.
+
 ## 0.5.4
 - Il pannello ha una voce principale "Prenotazioni" con l'icona del calendario, subito sotto Dimore nel menu laterale (non più sottomenu). Gli indirizzi delle pagine restano gli stessi.
 

@@ -1263,3 +1263,11 @@ msgstr ""
 #: includes/class-wizard.php:145
 msgid "oggi"
 msgstr ""
+
+#: includes/class-bookings.php
+msgid "Il soggiorno minimo per questo arrivo è di %d notti."
+msgstr ""
+
+#: includes/class-wizard.php
+msgid "Soggiorno minimo: %s notti."
+msgstr ""

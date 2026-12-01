@@ -22,6 +22,7 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 	const API          = 'https://beds24.com/api/v2';
 	const TOKEN_CACHE  = 'lu3g_booking_beds24_token';
 	const AVAIL_PREFIX = 'lu3g_booking_b24_avail_';
+	const MIN_PREFIX   = 'lu3g_booking_b24_min_';
 
 	public function name(): string {
 		return 'Beds24';
@@ -55,13 +56,72 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 
 	/** Svuota la cache di una dimora (chiamato dal webhook Beds24 e dopo ogni hold). */
 	public static function flush_cache( int $dimora_id = 0 ): void {
-		if ( $dimora_id ) {
-			delete_transient( self::AVAIL_PREFIX . $dimora_id );
-			return;
-		}
-		foreach ( LU3G_Booking_Bookings::dimore_ids() as $id ) {
+		$ids = $dimora_id ? array( $dimora_id ) : LU3G_Booking_Bookings::dimore_ids();
+		foreach ( $ids as $id ) {
 			delete_transient( self::AVAIL_PREFIX . $id );
+			delete_transient( self::MIN_PREFIX . $id );
 		}
+	}
+
+	/* ---------- Soggiorno minimo ---------- */
+
+	/**
+	 * Notti minime lette da Beds24: valore della camera (minStay) e variazioni per giorno di arrivo
+	 * impostate nel calendario. In cache per un'ora (si svuota con flush_cache).
+	 * @return array|WP_Error  [ 'base' => int, 'days' => [ 'Y-m-d' => int ] ]
+	 */
+	public function min_stay( int $dimora_id, string $from, string $to ) {
+		$cache_key = self::MIN_PREFIX . $dimora_id;
+		$cached    = get_transient( $cache_key );
+		if ( is_array( $cached ) && $cached['from'] <= $from && $cached['to'] >= $to ) {
+			return array(
+				'base' => $cached['base'],
+				'days' => array_filter( $cached['days'], fn( $d ) => $d >= $from && $d <= $to, ARRAY_FILTER_USE_KEY ),
+			);
+		}
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		// Risposta attesa: { data: [ { id, minStay, ... } ] }
+		$res = $this->request( 'GET', '/properties/rooms', array( 'id' => $room ) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$base = 1;
+		foreach ( (array) ( $res['data'] ?? array() ) as $row ) {
+			if ( (string) ( $row['id'] ?? '' ) === (string) $room ) {
+				$base = max( 1, (int) ( $row['minStay'] ?? 1 ) );
+			}
+		}
+		// Variazioni per giorno: { data: [ { roomId, calendar: [ { from, to, minStay } ] } ] }
+		$days = array();
+		$cal  = $this->request( 'GET', '/inventory/rooms/calendar', array(
+			'roomId'         => $room,
+			'startDate'      => $from,
+			'endDate'        => $to,
+			'includeMinStay' => 'true',
+		) );
+		if ( ! is_wp_error( $cal ) ) {
+			foreach ( (array) ( $cal['data'] ?? array() ) as $row ) {
+				if ( (string) ( $row['roomId'] ?? '' ) !== (string) $room ) {
+					continue;
+				}
+				foreach ( (array) ( $row['calendar'] ?? array() ) as $range ) {
+					$min = (int) ( $range['minStay'] ?? 0 );
+					if ( $min < 1 || empty( $range['from'] ) ) {
+						continue;
+					}
+					$first = max( $from, (string) $range['from'] );
+					$last = min( $to, (string) ( $range['to'] ?? $range['from'] ) );
+					for ( $d = $first, $i = 0; $d <= $last && $i < 400; $d = gmdate( 'Y-m-d', strtotime( $d . ' +1 day' ) ), $i++ ) {
+						$days[ $d ] = $min;
+					}
+				}
+			}
+		}
+		set_transient( $cache_key, array( 'from' => $from, 'to' => $to, 'base' => $base, 'days' => $days ), HOUR_IN_SECONDS );
+		return array( 'base' => $base, 'days' => $days );
 	}
 
 	private function fetch_unavailable( int $dimora_id, string $from, string $to ) {

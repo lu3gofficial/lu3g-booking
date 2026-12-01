@@ -47,7 +47,7 @@ class LU3G_Booking_Settings {
 			'contact_url'         => '',            // pagina "Scrivici" mostrata negli errori del modulo (vuoto = nessun link)
 			'layout'              => 'wizard',      // wizard (procedura guidata in 4 passi) | classic (modulo su una pagina)
 			// Aspetto del modulo (si possono anche sovrascrivere le variabili CSS --lu3g-bk-*).
-			'color_accent'        => '#6b7255',     // con il bianco sopra: contrasto 5:1
+			'color_accent'        => '#292824',     // inchiostro: con il bianco sopra contrasto 15:1
 			'color_text'          => '#2b2b27',
 			'color_bg'            => '#ffffff',
 			'radius'              => 0,

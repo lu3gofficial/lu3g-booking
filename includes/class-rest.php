@@ -98,7 +98,13 @@ class LU3G_Booking_REST {
 		if ( is_wp_error( $nights ) ) {
 			return self::error( $nights );
 		}
-		return new WP_REST_Response( array( 'non_disponibili' => $nights ), 200 );
+		$min = LU3G_Booking_Bookings::min_stay( $dimora, $from, $to );
+		// "minimo" ha solo i giorni di arrivo diversi da "minimo_base": il modulo usa la base per tutti gli altri.
+		return new WP_REST_Response( array(
+			'non_disponibili' => $nights,
+			'minimo_base'     => $min['base'],
+			'minimo'          => (object) $min['days'],
+		), 200 );
 	}
 
 	public static function quote( WP_REST_Request $r ) {

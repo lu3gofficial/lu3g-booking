@@ -26,6 +26,8 @@ class LU3G_Booking_Wizard {
 			'currency'   => strtoupper( (string) $s['currency'] ) ?: 'EUR',
 			'admin'      => current_user_can( 'manage_options' ),
 			'preview'    => '' !== $preview, // pagamenti non attivi: anteprima per l'amministratore
+			// notti minime (impostazioni o channel manager): compaiono nel modulo fin dal primo passo
+			'minNights'  => LU3G_Booking_Bookings::min_stay( $dimora, wp_date( 'Y-m-d' ), wp_date( 'Y-m-d', time() + min( 395, (int) $s['max_days_ahead'] ) * DAY_IN_SECONDS ) )['base'],
 		);
 
 		ob_start();
@@ -85,6 +87,7 @@ class LU3G_Booking_Wizard {
 			'selArrival'    => __( 'arrivo scelto', 'lu3g-booking' ),
 			'selDeparture'  => __( 'partenza scelta', 'lu3g-booking' ),
 			'minStay'       => __( 'Soggiorno minimo %s notti', 'lu3g-booking' ),
+			'minStayFrom'   => __( 'Soggiorno minimo: %s notti.', 'lu3g-booking' ),
 			'needDates'     => __( 'Scegli arrivo e partenza', 'lu3g-booking' ),
 			'needDeparture' => __( 'Ora scegli il giorno di partenza', 'lu3g-booking' ),
 			'loading'       => __( 'Carico la disponibilità…', 'lu3g-booking' ),

@@ -75,6 +75,38 @@ class LU3G_Booking_Bookings {
 		return array_values( $all );
 	}
 
+	/* ---------- Soggiorno minimo ---------- */
+
+	/**
+	 * Notti minime: il valore più alto tra le impostazioni del plugin e il channel manager
+	 * (camera e, se impostate, variazioni per giorno di arrivo).
+	 * Se il channel manager non risponde valgono le impostazioni.
+	 * @return array [ 'base' => int, 'days' => [ 'Y-m-d' => int ] ] solo i giorni diversi da base
+	 */
+	public static function min_stay( int $dimora_id, string $from, string $to ): array {
+		$setting = max( 1, (int) LU3G_Booking_Settings::get( 'min_nights' ) );
+		$channel = lu3g_booking_channel();
+		$remote  = method_exists( $channel, 'min_stay' ) ? $channel->min_stay( $dimora_id, $from, $to ) : null;
+		if ( ! is_array( $remote ) ) {
+			return array( 'base' => $setting, 'days' => array() );
+		}
+		$base = max( $setting, (int) $remote['base'] );
+		$days = array();
+		foreach ( (array) $remote['days'] as $day => $min ) {
+			$min = max( $setting, (int) $min );
+			if ( $min !== $base ) {
+				$days[ $day ] = $min;
+			}
+		}
+		return array( 'base' => $base, 'days' => $days );
+	}
+
+	/** Notti minime per un giorno di arrivo. */
+	public static function min_nights( int $dimora_id, string $arrival ): int {
+		$m = self::min_stay( $dimora_id, $arrival, $arrival );
+		return (int) ( $m['days'][ $arrival ] ?? $m['base'] );
+	}
+
 	/* ---------- Validazione ---------- */
 
 	/**
@@ -105,11 +137,12 @@ class LU3G_Booking_Bookings {
 		if ( $departure <= $arrival ) {
 			return new WP_Error( 'lu3g_date', 'La partenza deve essere dopo l\'arrivo.' );
 		}
-		if ( $nights < (int) $s['min_nights'] ) {
-			return new WP_Error( 'lu3g_date', sprintf( 'Il soggiorno minimo è di %d notti.', (int) $s['min_nights'] ) );
-		}
 		if ( $arrival > wp_date( 'Y-m-d', time() + (int) $s['max_days_ahead'] * DAY_IN_SECONDS ) ) {
 			return new WP_Error( 'lu3g_date', 'Date troppo lontane: contattaci per questo periodo.' );
+		}
+		$min = self::min_nights( $dimora_id, $arrival );
+		if ( $nights < $min ) {
+			return new WP_Error( 'lu3g_date', sprintf( __( 'Il soggiorno minimo per questo arrivo è di %d notti.', 'lu3g-booking' ), $min ) );
 		}
 		$guests = absint( $in['ospiti'] ?? 0 );
 		$max    = absint( get_post_meta( $dimora_id, LU3G_Booking_Settings::meta( 'guests' ), true ) ) ?: 10;

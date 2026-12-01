@@ -1,7 +1,8 @@
 /*
  * LU3G Booking – procedura guidata in 4 passi.
  * Il colore principale arriva dalle impostazioni (Aspetto → colore principale) come --lu3g-bk-accent.
- * Per ritocchi nel tema: .lu3g-bk--wizard { --lu3g-bk-pink: …; }
+ * Le tinte (intervallo di date, pulsante spento, hover) derivano dal colore principale, niente colori fissi.
+ * Per ritocchi nel tema: .lu3g-bk--wizard { --lu3g-bk-pink: …; --lu3g-bk-primary-hover: …; }
  * Si animano solo transform e opacity; con "riduci movimento" non si muove niente.
  */
 
@@ -13,11 +14,12 @@
 	--lu3g-bk-border-soft: #ece8e1;
 	--lu3g-bk-ink: var(--lu3g-bk-text, #2a2a28);
 	--lu3g-bk-ink-2: #5f5f5a;
-	--lu3g-bk-primary: var(--lu3g-bk-accent, #6b7255);
-	--lu3g-bk-range-bg: #e2e4d9;
+	--lu3g-bk-primary: var(--lu3g-bk-accent, #292824);
+	--lu3g-bk-primary-hover: color-mix(in srgb, var(--lu3g-bk-primary) 82%, #fff);
+	--lu3g-bk-range-bg: color-mix(in srgb, var(--lu3g-bk-primary) 7%, #f3efe7);
 	--lu3g-bk-preview-bg: #f1f0ea;
 	--lu3g-bk-pink: #be3a66;
-	--lu3g-bk-btn-off: #b9bcaf;
+	--lu3g-bk-btn-off: color-mix(in srgb, var(--lu3g-bk-primary) 32%, #fff);
 	--lu3g-bk-day-off: #b3afa7;
 	--lu3g-bk-error: #a3352b;
 	--lu3g-bk-ease: cubic-bezier(.2, .7, .2, 1);
@@ -268,7 +270,7 @@
 	cursor: not-allowed;
 	opacity: 1;
 }
-.lu3g-bk--wizard .lu3g-bk__w-primary:not(:disabled):hover { background: color-mix(in srgb, var(--lu3g-bk-primary) 88%, #000); }
+.lu3g-bk--wizard .lu3g-bk__w-primary:not(:disabled):hover { background: var(--lu3g-bk-primary-hover); }
 .lu3g-bk--wizard .lu3g-bk__w-primary:not(:disabled):active { transform: scale(.98); }
 .lu3g-bk__w-primary .lu3g-bk__ico--arrow { transition: transform 250ms var(--lu3g-bk-ease); }
 .lu3g-bk--wizard .lu3g-bk__w-primary:not(:disabled):hover .lu3g-bk__ico--arrow { transform: translateX(4px); }
@@ -331,7 +333,7 @@
 	padding: 5px 12px;
 	border-radius: 999px;
 	background: var(--lu3g-bk-range-bg);
-	color: #3c4130;
+	color: var(--lu3g-bk-ink);
 	font-size: 14px;
 	font-weight: 500;
 }
