@@ -16,6 +16,7 @@ class LU3G_Booking_Admin {
 		// priorità 20: il menu Dimore esiste già, così la voce si mette subito sotto
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_action( 'admin_post_lu3g_booking_cancel', array( __CLASS__, 'handle_cancel' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( LU3G_BOOKING_FILE ), array( __CLASS__, 'action_links' ) );
 		add_filter( 'submenu_file', array( __CLASS__, 'submenu_file' ) );
 		add_filter( 'parent_file', array( __CLASS__, 'parent_file' ) );
@@ -342,6 +343,15 @@ class LU3G_Booking_Admin {
 		$log = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM ' . LU3G_Booking_DB::table( 'log' ) . ' WHERE booking_id = %d ORDER BY id ASC', $id ), ARRAY_A );
 		$balance = (int) $b['amount_total'] - (int) $b['amount_paid'];
 		?>
+		<?php
+		$done = sanitize_key( wp_unslash( $_GET['lu3g_annullata'] ?? '' ) );
+		if ( 'ok' === $done ) {
+			echo '<div class="notice notice-success"><p>' . esc_html__( 'Prenotazione annullata: date liberate sul sito e su Beds24.', 'lu3g-booking' ) . '</p></div>';
+		} elseif ( 'err' === $done ) {
+			$msg = (string) get_transient( 'lu3g_booking_cancel_msg_' . get_current_user_id() );
+			echo '<div class="notice notice-warning"><p>' . esc_html( $msg ?: __( 'Annullamento non riuscito.', 'lu3g-booking' ) ) . '</p></div>';
+		}
+		?>
 		<div class="lu3g-detail-head">
 			<?php self::badge( $b['status'] ); ?>
 			<span class="lu3g-muted"><?php echo esc_html( self::status_help( $b ) ); ?></span>
@@ -406,9 +416,37 @@ class LU3G_Booking_Admin {
 			</ol>
 		</section>
 
-		<p class="lu3g-help"><?php esc_html_e( 'Rimborsi e cancellazioni si fanno a mano dal pannello Stripe o PayPal e in Beds24.', 'lu3g-booking' ); ?></p>
+		<?php if ( in_array( $b['status'], LU3G_Booking_Bookings::ACTIVE, true ) ) : ?>
+			<?php $paid = (int) $b['amount_paid'] > 0; ?>
+			<form class="lu3g-cancel" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"
+				onsubmit="return window.confirm(<?php echo esc_attr( wp_json_encode( $paid ? __( 'Annullare la prenotazione? Le date tornano libere sul sito e su Beds24. Il rimborso NON parte da solo: va fatto da Stripe o PayPal.', 'lu3g-booking' ) : __( 'Annullare la prenotazione? Le date tornano libere sul sito e su Beds24.', 'lu3g-booking' ) ) ); ?>);">
+				<input type="hidden" name="action" value="lu3g_booking_cancel">
+				<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
+				<?php wp_nonce_field( 'lu3g_booking_cancel_' . (int) $b['id'] ); ?>
+				<button type="submit" class="button button-secondary lu3g-cancel__btn"><?php esc_html_e( 'Annulla prenotazione', 'lu3g-booking' ); ?></button>
+				<span class="lu3g-help"><?php echo esc_html( $paid ? __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico). Il rimborso va fatto a mano da Stripe o PayPal.', 'lu3g-booking' ) : __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico).', 'lu3g-booking' ) ); ?></span>
+			</form>
+		<?php else : ?>
+			<p class="lu3g-help"><?php esc_html_e( 'Rimborsi e cancellazioni si fanno a mano dal pannello Stripe o PayPal e in Beds24.', 'lu3g-booking' ); ?></p>
+		<?php endif; ?>
 		<?php
 		self::close();
+	}
+
+	/** Pulsante "Annulla prenotazione" della scheda. */
+	public static function handle_cancel(): void {
+		$id = absint( $_POST['id'] ?? 0 );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
+		}
+		check_admin_referer( 'lu3g_booking_cancel_' . $id );
+		$res  = LU3G_Booking_Bookings::cancel_by_admin( $id );
+		$back = self::url( '-list', array( 'id' => $id, 'lu3g_annullata' => is_wp_error( $res ) ? 'err' : 'ok' ) );
+		if ( is_wp_error( $res ) ) {
+			set_transient( 'lu3g_booking_cancel_msg_' . get_current_user_id(), $res->get_error_message(), MINUTE_IN_SECONDS );
+		}
+		wp_safe_redirect( $back );
+		exit;
 	}
 
 	/* =========================================================
@@ -686,7 +724,7 @@ class LU3G_Booking_Admin {
 			case 'scaduta':
 				return __( 'Tempo di pagamento scaduto: date rilasciate.', 'lu3g-booking' );
 			case 'annullata':
-				return __( 'Pagamento annullato o non riuscito: date rilasciate.', 'lu3g-booking' );
+				return __( 'Annullata (dal pannello, o pagamento annullato o non riuscito): date rilasciate.', 'lu3g-booking' );
 			case 'rimborsata':
 				return __( 'Pagamento arrivato quando le date non erano più libere: rimborsato.', 'lu3g-booking' );
 		}

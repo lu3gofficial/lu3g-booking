@@ -196,3 +196,7 @@
 .lu3g-nav__item:hover { border-color: currentColor; color: inherit; }
 .lu3g-nav__item:focus-visible { outline: 2px solid var(--l-accent); outline-offset: 2px; box-shadow: none; }
 .lu3g-nav__item.is-active { background: #111; border-color: #111; color: #fff; }
+.lu3g-cancel { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0 0; }
+.lu3g-cancel .lu3g-help { margin: 0; }
+.lu3g-cancel__btn.button { color: #b32d2e; border-color: #b32d2e; }
+.lu3g-cancel__btn.button:hover, .lu3g-cancel__btn.button:focus { color: #fff; background: #b32d2e; border-color: #b32d2e; }

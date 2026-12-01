@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.5.6
+- Nuovo pulsante "Annulla prenotazione" nella scheda della prenotazione (pannello): libera le date nel sito, mette la prenotazione come cancellata in Beds24 (resta nello storico) e scrive tutto nella cronologia. Chiede conferma prima di procedere. Il rimborso resta manuale da Stripe o PayPal.
 - Corretto: le notti minime della camera non arrivavano da Beds24 (l'indirizzo /properties/rooms non è ancora attivo, HTTP 501). Ora si leggono dalla struttura (/properties con tutte le camere).
 - Se Beds24 non risponde, il plugin non riprova a ogni visita ma dopo 10 minuti, per non consumare crediti API. Nel frattempo vale "Soggiorno minimo" delle impostazioni.
 

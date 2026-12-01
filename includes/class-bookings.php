@@ -357,6 +357,42 @@ class LU3G_Booking_Bookings {
 	}
 
 	/**
+	 * Annullamento dal pannello: libera le date nel sito e le cancella in Beds24 (stato "cancellata", resta lo storico).
+	 * Il rimborso NON parte da qui: si fa a mano da Stripe o PayPal.
+	 * @return true|WP_Error
+	 */
+	public static function cancel_by_admin( int $id ) {
+		if ( ! self::mutex( $id ) ) {
+			return new WP_Error( 'lu3g_busy', __( 'La prenotazione è in elaborazione, riprova tra qualche secondo.', 'lu3g-booking' ) );
+		}
+		try {
+			$booking = self::get( $id );
+			if ( ! $booking || ! in_array( $booking['status'], self::ACTIVE, true ) ) {
+				return new WP_Error( 'lu3g_stato', __( 'Questa prenotazione non è attiva.', 'lu3g-booking' ) );
+			}
+			if ( 'hold' === $booking['status'] && 'stripe' === $booking['provider'] && $booking['provider_ref'] ) {
+				LU3G_Booking_Stripe::expire_session( $booking['provider_ref'] ); // nessun pagamento dopo l'annullamento
+			}
+			$channel_note = '';
+			if ( $booking['channel_ref'] ) {
+				$res = lu3g_booking_channel()->release( $booking['channel_ref'] );
+				if ( is_wp_error( $res ) ) {
+					LU3G_Booking_Log::error( 'Cancellazione nel channel manager non riuscita: ' . $res->get_error_message(), $id );
+					$channel_note = ' ' . __( 'Beds24 non ha accettato la cancellazione: cancellala a mano in Beds24.', 'lu3g-booking' );
+				}
+			}
+			self::unlock_nights( $id );
+			self::update( $id, array( 'status' => 'annullata' ) );
+			$user = wp_get_current_user();
+			$paid = (int) $booking['amount_paid'] > 0 ? ' Pagamento da rimborsare a mano.' : '';
+			LU3G_Booking_Log::add( 'Annullata dal pannello' . ( $user && $user->exists() ? ' da ' . $user->user_login : '' ) . ': date liberate.' . $paid, $id );
+			return '' === $channel_note ? true : new WP_Error( 'lu3g_b24_cancel', trim( __( 'Date liberate nel sito.', 'lu3g-booking' ) . $channel_note ) );
+		} finally {
+			self::mutex_release( $id );
+		}
+	}
+
+	/**
 	 * L'ospite chiude il pagamento nel sito: le date si liberano subito invece di aspettare la scadenza.
 	 * @return true|WP_Error
 	 */
