@@ -83,15 +83,20 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 		if ( is_wp_error( $room ) ) {
 			return $room;
 		}
-		// Risposta attesa: { data: [ { id, minStay, ... } ] }
-		$res = $this->request( 'GET', '/properties/rooms', array( 'id' => $room ) );
+		// /properties/rooms non è ancora attivo in Beds24 (HTTP 501): la camera si legge dalla struttura.
+		// Risposta attesa: { data: [ { id, roomTypes: [ { id, minStay, ... } ] } ] }
+		$res = $this->request( 'GET', '/properties', array( 'roomId' => $room, 'includeAllRooms' => 'true' ) );
 		if ( is_wp_error( $res ) ) {
+			// Niente nuovi tentativi per 10 minuti: ogni chiamata costa crediti API. Intanto valgono le impostazioni.
+			set_transient( $cache_key, array( 'from' => $from, 'to' => $to, 'base' => 1, 'days' => array() ), 10 * MINUTE_IN_SECONDS );
 			return $res;
 		}
 		$base = 1;
-		foreach ( (array) ( $res['data'] ?? array() ) as $row ) {
-			if ( (string) ( $row['id'] ?? '' ) === (string) $room ) {
-				$base = max( 1, (int) ( $row['minStay'] ?? 1 ) );
+		foreach ( (array) ( $res['data'] ?? array() ) as $property ) {
+			foreach ( (array) ( $property['roomTypes'] ?? array() ) as $row ) {
+				if ( (string) ( $row['id'] ?? '' ) === (string) $room ) {
+					$base = max( 1, (int) ( $row['minStay'] ?? 1 ) );
+				}
 			}
 		}
 		// Variazioni per giorno: { data: [ { roomId, calendar: [ { from, to, minStay } ] } ] }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.6
+- Corretto: le notti minime della camera non arrivavano da Beds24 (l'indirizzo /properties/rooms non è ancora attivo, HTTP 501). Ora si leggono dalla struttura (/properties con tutte le camere).
+- Se Beds24 non risponde, il plugin non riprova a ogni visita ma dopo 10 minuti, per non consumare crediti API. Nel frattempo vale "Soggiorno minimo" delle impostazioni.
+
 ## 0.5.5
 - Notti minime nel modulo: con Beds24 il plugin legge il soggiorno minimo della camera e le eventuali variazioni per giorno di arrivo (calendario Beds24). Il modulo lo scrive sotto il titolo fin dal primo passo e non lascia scegliere partenze troppo vicine. Vale il valore più alto tra Beds24 e "Soggiorno minimo" nelle impostazioni; se Beds24 non risponde vale quello delle impostazioni. Il server rifiuta comunque i soggiorni troppo brevi, con il numero di notti nel messaggio.
 - Niente più verde fisso nel modulo a passi: intervallo di date, pulsante spento e hover derivano dal colore principale delle impostazioni. Colore principale predefinito: inchiostro #292824.
