@@ -221,6 +221,9 @@ class LU3G_Booking_Bookings {
 		if ( ! $id ) {
 			return new WP_Error( 'lu3g_db', 'Errore interno, riprova.' );
 		}
+		if ( ! empty( $quote['test'] ) ) {
+			LU3G_Booking_Log::add( 'Prova da 1 € di un amministratore: pagamento reale di ' . LU3G_Booking_Pricing::format( (int) $quote['due_now'] ) . ' invece di ' . LU3G_Booking_Pricing::format( (int) $quote['total'] ) . '. Dopo la prova annullala e rimborsa da Stripe.', $id, 'warning' );
+		}
 
 		// 1. Vincolo nel database: una sola INSERT per tutte le notti. Se anche una è già presa, fallisce tutta.
 		if ( ! self::lock_nights( $id, $stay['dimora_id'], $stay['arrival'], $stay['departure'] ) ) {

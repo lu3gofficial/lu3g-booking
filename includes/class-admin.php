@@ -530,6 +530,10 @@ class LU3G_Booking_Admin {
 					. self::toggle( "{$n}[paypal_enabled]", (bool) $s['paypal_enabled'], 'PayPal', LU3G_Booking_PayPal::configured() ? ( 'live' === LU3G_Booking_Settings::secret( 'LU3G_BOOKING_PAYPAL_ENV' ) ? __( 'live', 'lu3g-booking' ) : __( 'sandbox', 'lu3g-booking' ) ) : __( 'chiavi mancanti', 'lu3g-booking' ) ),
 					__( 'Un metodo compare nel modulo solo se è attivo qui e le sue chiavi sono in wp-config.php.', 'lu3g-booking' )
 				);
+				self::field( __( 'Prova da 1 €', 'lu3g-booking' ),
+					self::toggle( "{$n}[admin_test_payment]", (bool) $s['admin_test_payment'], __( 'Gli amministratori collegati pagano 1 €', 'lu3g-booking' ), __( 'solo per le prove', 'lu3g-booking' ) ),
+					__( 'Per provare tutto il flusso con un pagamento vero: date bloccate in Beds24, pagamento Stripe, conferma ed email. Gli ospiti pagano sempre il prezzo pieno. Dopo la prova annulla la prenotazione dalla sua scheda, rimborsa da Stripe e spegni l\'opzione.', 'lu3g-booking' )
+				);
 				self::field( __( 'Pagamento online', 'lu3g-booking' ), self::select( "{$n}[payment_mode]", $s['payment_mode'], array( 'full' => __( 'Totale alla prenotazione', 'lu3g-booking' ), 'deposit' => __( 'Acconto', 'lu3g-booking' ) ) ) . ' <span class="lu3g-inline">' . self::input( "{$n}[deposit_percent]", $s['deposit_percent'], 'number' ) . ' ' . esc_html__( '% di acconto', 'lu3g-booking' ) . '</span>', __( 'Con l\'acconto il saldo si incassa a parte (in struttura o con un link di pagamento).', 'lu3g-booking' ) );
 				self::section( __( 'Tassa di soggiorno', 'lu3g-booking' ) );
 				self::field( __( 'Modalità', 'lu3g-booking' ), self::select( "{$n}[tax_mode]", $s['tax_mode'], array( 'none' => __( 'Non indicata', 'lu3g-booking' ), 'onsite' => __( 'Indicata, pagata in struttura', 'lu3g-booking' ), 'online' => __( 'Inclusa nel pagamento online', 'lu3g-booking' ) ) ) );
@@ -628,6 +632,10 @@ class LU3G_Booking_Admin {
 			$out[] = compact( 'state', 'label', 'detail' );
 		};
 		$has = static fn( string $c ) => '' !== LU3G_Booking_Settings::secret( $c );
+
+		if ( ! empty( $s['admin_test_payment'] ) ) {
+			$add( 'warn', __( 'Prova da 1 €', 'lu3g-booking' ), __( 'Attiva: gli amministratori collegati pagano 1 €. Spegnila dopo la prova (Impostazioni → Pagamenti e prezzi).', 'lu3g-booking' ) );
+		}
 
 		// Channel manager.
 		if ( 'beds24' === $s['channel'] ) {
