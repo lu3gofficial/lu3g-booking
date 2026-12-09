@@ -52,6 +52,12 @@ class LU3G_Booking_Pricing {
 			? (int) round( $total * (int) $s['deposit_percent'] / 100 )
 			: $total;
 
+		// Prova del flusso reale (dalla 0.6.1): un amministratore collegato paga 1 €, gli ospiti il prezzo vero.
+		$test = self::admin_test();
+		if ( $test ) {
+			$due_now = min( 100, $total );
+		}
+
 		return array(
 			'nights'     => $nights,
 			'stay'       => (int) $stay,
@@ -60,7 +66,13 @@ class LU3G_Booking_Pricing {
 			'total'      => $total,
 			'due_now'    => $due_now,
 			'balance'    => $total - $due_now,
+			'test'       => $test,
 		);
+	}
+
+	/** true se è attiva la prova da 1 € e chi prenota è un amministratore collegato. */
+	public static function admin_test(): bool {
+		return (bool) LU3G_Booking_Settings::get( 'admin_test_payment' ) && current_user_can( 'manage_options' );
 	}
 
 	public static function format( int $cents ): string {

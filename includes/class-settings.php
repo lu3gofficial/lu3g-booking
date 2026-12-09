@@ -33,6 +33,7 @@ class LU3G_Booking_Settings {
 			'hold_minutes'        => 30,            // Stripe Checkout non accetta meno di 30
 			'payment_mode'        => 'full',        // full | deposit
 			'deposit_percent'     => 30,
+			'admin_test_payment'  => 0,             // 1 = gli amministratori collegati pagano 1 € (prova del flusso reale)
 			'tax_mode'            => 'onsite',      // none | onsite | online
 			'tax_per_night'       => 0,             // euro per ospite per notte
 			'tax_max_nights'      => 0,             // 0 = nessun limite
@@ -186,6 +187,7 @@ class LU3G_Booking_Settings {
 		if ( 'pagamenti' === ( $in['_tab'] ?? '' ) ) {
 			$out['stripe_enabled'] = empty( $in['stripe_enabled'] ) ? 0 : 1;
 			$out['paypal_enabled'] = empty( $in['paypal_enabled'] ) ? 0 : 1;
+			$out['admin_test_payment'] = empty( $in['admin_test_payment'] ) ? 0 : 1;
 		}
 		if ( $has( 'manager_email' ) ) {
 			$out['manager_email'] = sanitize_email( $in['manager_email'] ) ?: $d['manager_email'];

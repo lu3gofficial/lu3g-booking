@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.1
+- Nuova opzione **Prova da 1 €** (Impostazioni → Pagamenti e prezzi): un amministratore collegato prenota e paga 1 € con Stripe, per provare tutto il flusso reale (date bloccate in Beds24, pagamento, conferma, email). Gli ospiti pagano sempre il prezzo pieno. La prova viene segnata nel Registro e, finché l'opzione è attiva, la Panoramica lo ricorda. Dopo la prova: annulla dalla scheda della prenotazione, rimborsa da Stripe e spegni l'opzione.
+
 ## 0.6.0
 - Nuova scheda **Calendario** nel pannello: un unico punto di controllo delle date. Per ogni alloggio mostra due mesi con le prenotazioni (sito, Booking.com, Airbnb…), quelle in attesa di pagamento, i blocchi e le notti chiuse lette in tempo reale da Beds24.
 - **Blocca date**: si clicca la prima e l'ultima notte (o si scelgono nei campi), si aggiunge un motivo facoltativo e le date si chiudono nel sito, in Beds24 e sui portali collegati, come con "Blocca" nel calendario di Beds24 (prenotazione Beds24 con stato "black"). Il plugin rifiuta i blocchi sopra notti già occupate.
