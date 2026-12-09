@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+- Nuova scheda **Calendario** nel pannello: un unico punto di controllo delle date. Per ogni alloggio mostra due mesi con le prenotazioni (sito, Booking.com, Airbnb…), quelle in attesa di pagamento, i blocchi e le notti chiuse lette in tempo reale da Beds24.
+- **Blocca date**: si clicca la prima e l'ultima notte (o si scelgono nei campi), si aggiunge un motivo facoltativo e le date si chiudono nel sito, in Beds24 e sui portali collegati, come con "Blocca" nel calendario di Beds24 (prenotazione Beds24 con stato "black"). Il plugin rifiuta i blocchi sopra notti già occupate.
+- **Sblocca**: accanto a ogni blocco, anche quelli creati da Beds24. Le prenotazioni vere non si toccano da qui.
+- Ogni blocco e sblocco finisce nel Registro con l'utente che l'ha fatto.
+
 ## 0.5.7
 - La conferma di "Annulla prenotazione" è una finestra nello stile del pannello invece dell'avviso del browser: riepiloga ospite e date, ricorda l'importo da rimborsare a mano se la prenotazione è pagata, e si chiude con "Torna indietro", Esc o un clic fuori.
 
