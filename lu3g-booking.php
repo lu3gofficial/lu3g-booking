@@ -2,8 +2,8 @@
 /**
  * Plugin Name: LU3G Booking
  * Plugin URI:  https://github.com/lu3gofficial/lu3g-booking
- * Description: Prenotazione e pagamento online per case vacanza e strutture ricettive. Calendario con disponibilità dal channel manager (Beds24), blocco delle date durante il pagamento, conferma tramite webhook Stripe e PayPal.
- * Version:     0.5.7
+ * Description: Prenotazione e pagamento online per case vacanza e strutture ricettive. Calendario con disponibilità dal channel manager (Beds24), blocco delle date durante il pagamento, conferma tramite webhook Stripe e PayPal. Calendario nel pannello per bloccare e sbloccare le date in Beds24.
+ * Version:     0.6.0
  * Author:      LU3G Agenzia Web
  * Author URI:  https://lu3g.it
  * License:     GPL-2.0-or-later
@@ -19,7 +19,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'LU3G_BOOKING_VERSION', '0.5.7' );
+define( 'LU3G_BOOKING_VERSION', '0.6.0' );
 define( 'LU3G_BOOKING_FILE', __FILE__ );
 define( 'LU3G_BOOKING_DIR', plugin_dir_path( __FILE__ ) );
 define( 'LU3G_BOOKING_PATH', LU3G_BOOKING_DIR ); // nome standard dei plugin LU3G
@@ -44,6 +44,7 @@ require_once LU3G_BOOKING_DIR . 'includes/class-cron.php';
 require_once LU3G_BOOKING_DIR . 'includes/class-frontend.php';
 require_once LU3G_BOOKING_DIR . 'includes/class-wizard.php';
 require_once LU3G_BOOKING_DIR . 'includes/class-admin.php';
+require_once LU3G_BOOKING_DIR . 'includes/class-calendar.php';
 
 register_activation_hook( __FILE__, array( 'LU3G_Booking_DB', 'install' ) );
 register_activation_hook( __FILE__, array( 'LU3G_Booking_Cron', 'schedule' ) );
@@ -57,6 +58,7 @@ add_action( 'plugins_loaded', function () {
 	LU3G_Booking_Cron::init();
 	LU3G_Booking_Frontend::init();
 	LU3G_Booking_Admin::init();
+	LU3G_Booking_Calendar::init();
 } );
 
 /**

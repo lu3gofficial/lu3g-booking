@@ -1,0 +1,371 @@
+<?php
+/**
+ * wp-admin → Prenotazioni → Calendario (dalla 0.6.0).
+ *
+ * Un unico punto di controllo delle date: per ogni alloggio mostra due mesi con le prenotazioni
+ * (sito, Booking.com, Airbnb…), i blocchi e le notti chiuse lette da Beds24, e permette di
+ * bloccare e sbloccare le date come dal calendario di Beds24. I blocchi sono prenotazioni Beds24
+ * con stato "black": chiudono le date anche sulle OTA collegate.
+ *
+ * Funziona solo con il channel manager Beds24: con il channel "locale" mostra un avviso.
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+class LU3G_Booking_Calendar {
+
+	const MAX_NIGHTS = 366;
+
+	public static function init(): void {
+		add_action( 'admin_post_lu3g_booking_block', array( __CLASS__, 'handle_block' ) );
+		add_action( 'admin_post_lu3g_booking_unblock', array( __CLASS__, 'handle_unblock' ) );
+	}
+
+	/** Alloggi pubblicati con l'ID della camera Beds24. */
+	private static function units(): array {
+		$out = array();
+		foreach ( LU3G_Booking_Bookings::dimore_ids() as $id ) {
+			if ( '' !== trim( (string) get_post_meta( $id, LU3G_Booking_Settings::meta( 'room' ), true ) ) ) {
+				$out[ (int) $id ] = get_the_title( $id );
+			}
+		}
+		return $out;
+	}
+
+	private static function channel(): ?LU3G_Booking_Channel_Beds24 {
+		$c = lu3g_booking_channel();
+		return $c instanceof LU3G_Booking_Channel_Beds24 ? $c : null;
+	}
+
+	private static function url( array $args = array() ): string {
+		return add_query_arg( array_filter( array_merge( array( 'page' => LU3G_Booking_Admin::SLUG . '-calendar' ), $args ) ), admin_url( 'admin.php' ) );
+	}
+
+	private static function is_date( string $d ): bool {
+		return (bool) preg_match( '/^\d{4}-\d{2}-\d{2}$/', $d ) && strtotime( $d ) !== false && gmdate( 'Y-m-d', strtotime( $d ) ) === $d;
+	}
+
+	private static function next_day( string $d, int $n = 1 ): string {
+		return gmdate( 'Y-m-d', strtotime( $d . ' ' . ( $n >= 0 ? '+' : '' ) . $n . ' day' ) );
+	}
+
+	/* =========================================================
+	 * Pagina
+	 * ========================================================= */
+
+	public static function render(): void {
+		$units = self::units();
+		$unit  = isset( $_GET['alloggio'] ) ? absint( $_GET['alloggio'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
+		if ( ! isset( $units[ $unit ] ) ) {
+			$unit = (int) array_key_first( $units );
+		}
+		$month = isset( $_GET['mese'] ) ? sanitize_text_field( wp_unslash( $_GET['mese'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		if ( ! preg_match( '/^\d{4}-\d{2}$/', $month ) ) {
+			$month = wp_date( 'Y-m' );
+		}
+		$today = wp_date( 'Y-m-d' );
+		$from  = $month . '-01';
+		$to    = gmdate( 'Y-m-t', strtotime( $from . ' +1 month' ) );
+		$prev  = gmdate( 'Y-m', strtotime( $from . ' -1 month' ) );
+		$next  = gmdate( 'Y-m', strtotime( $from . ' +1 month' ) );
+
+		LU3G_Booking_Admin::open( __( 'Calendario', 'lu3g-booking' ) );
+		self::flash();
+
+		$channel = self::channel();
+		if ( ! $channel ) {
+			echo '<div class="lu3g-card"><p class="lu3g-empty">' . esc_html__( 'Il calendario funziona con il channel manager Beds24: attivalo in Impostazioni → Channel manager.', 'lu3g-booking' ) . '</p></div>';
+			LU3G_Booking_Admin::close();
+			return;
+		}
+		if ( ! $units ) {
+			echo '<div class="lu3g-card"><p class="lu3g-empty">' . esc_html__( 'Nessun alloggio ha l\'ID della camera Beds24.', 'lu3g-booking' ) . '</p></div>';
+			LU3G_Booking_Admin::close();
+			return;
+		}
+
+		$bookings = $channel->room_bookings( $unit, $from, $to );
+		delete_transient( LU3G_Booking_Channel_Beds24::AVAIL_PREFIX . $unit ); // il pannello legge sempre lo stato attuale
+		$closed = $channel->unavailable_nights( $unit, $from, $to );
+		$error  = is_wp_error( $bookings ) ? $bookings : ( is_wp_error( $closed ) ? $closed : null );
+		$nights = array(); // 'Y-m-d' => indice della prenotazione
+		if ( ! $error ) {
+			foreach ( $bookings as $i => $b ) {
+				for ( $d = max( $from, $b['arrival'] ), $n = 0; $d < $b['departure'] && $d <= $to && $n < 800; $d = self::next_day( $d ), $n++ ) {
+					$nights[ $d ] = $i;
+				}
+			}
+			$closed = array_flip( (array) $closed );
+		}
+		?>
+		<form class="lu3g-filters" method="get">
+			<input type="hidden" name="page" value="<?php echo esc_attr( LU3G_Booking_Admin::SLUG . '-calendar' ); ?>">
+			<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
+			<select name="alloggio" onchange="this.form.submit()">
+				<?php foreach ( $units as $uid => $title ) : ?>
+					<option value="<?php echo (int) $uid; ?>" <?php selected( $unit, $uid ); ?>><?php echo esc_html( $title ); ?></option>
+				<?php endforeach; ?>
+			</select>
+			<noscript><button class="button"><?php esc_html_e( 'Mostra', 'lu3g-booking' ); ?></button></noscript>
+			<span class="lu3g-cal-nav">
+				<a class="button" href="<?php echo esc_url( self::url( array( 'alloggio' => $unit, 'mese' => $prev ) ) ); ?>" aria-label="<?php esc_attr_e( 'Mese precedente', 'lu3g-booking' ); ?>">←</a>
+				<a class="button" href="<?php echo esc_url( self::url( array( 'alloggio' => $unit ) ) ); ?>"><?php esc_html_e( 'Oggi', 'lu3g-booking' ); ?></a>
+				<a class="button" href="<?php echo esc_url( self::url( array( 'alloggio' => $unit, 'mese' => $next ) ) ); ?>" aria-label="<?php esc_attr_e( 'Mese successivo', 'lu3g-booking' ); ?>">→</a>
+			</span>
+		</form>
+
+		<?php if ( $error ) : ?>
+			<div class="lu3g-card"><p class="lu3g-empty"><?php echo esc_html( sprintf( __( 'Non riesco a leggere il calendario da Beds24: %s', 'lu3g-booking' ), $error->get_error_message() ) ); ?></p></div>
+			<?php
+			LU3G_Booking_Admin::close();
+			return;
+		endif;
+		?>
+
+		<div class="lu3g-cal-legend">
+			<span><i class="lu3g-cal-sw is-free"></i><?php esc_html_e( 'Libera', 'lu3g-booking' ); ?></span>
+			<span><i class="lu3g-cal-sw is-booked"></i><?php esc_html_e( 'Prenotata', 'lu3g-booking' ); ?></span>
+			<span><i class="lu3g-cal-sw is-request"></i><?php esc_html_e( 'In attesa di pagamento', 'lu3g-booking' ); ?></span>
+			<span><i class="lu3g-cal-sw is-block"></i><?php esc_html_e( 'Bloccata', 'lu3g-booking' ); ?></span>
+			<span><i class="lu3g-cal-sw is-closed"></i><?php esc_html_e( 'Chiusa in Beds24', 'lu3g-booking' ); ?></span>
+		</div>
+
+		<div class="lu3g-cols lu3g-cols--cal">
+			<div class="lu3g-card lu3g-cal" data-today="<?php echo esc_attr( $today ); ?>">
+				<?php
+				self::month( $from, $today, $bookings, $nights, $closed );
+				self::month( gmdate( 'Y-m-01', strtotime( $from . ' +1 month' ) ), $today, $bookings, $nights, $closed );
+				?>
+			</div>
+
+			<div>
+				<form class="lu3g-card lu3g-cal-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="lu3g_booking_block">
+					<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
+					<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
+					<?php wp_nonce_field( 'lu3g_booking_block' ); ?>
+					<div class="lu3g-card__head"><h2><?php esc_html_e( 'Blocca date', 'lu3g-booking' ); ?></h2></div>
+					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Clicca la prima e l\'ultima notte da chiudere nel calendario, oppure scegli le date qui sotto. Le date si chiudono nel sito, in Beds24 e sui portali collegati.', 'lu3g-booking' ); ?></p>
+					<div class="lu3g-cal-dates">
+						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
+						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
+					</div>
+					<p class="lu3g-cal-summary" aria-live="polite"></p>
+					<label class="lu3g-cal-note"><span><?php esc_html_e( 'Motivo (facoltativo)', 'lu3g-booking' ); ?></span><input type="text" name="nota" maxlength="200" placeholder="<?php esc_attr_e( 'Es. manutenzione, uso del proprietario', 'lu3g-booking' ); ?>"></label>
+					<p><button class="button button-primary"><?php esc_html_e( 'Blocca le date', 'lu3g-booking' ); ?></button></p>
+				</form>
+
+				<div class="lu3g-card">
+					<div class="lu3g-card__head"><h2><?php esc_html_e( 'In questi due mesi', 'lu3g-booking' ); ?></h2></div>
+					<?php if ( ! $bookings ) : ?>
+						<p class="lu3g-empty"><?php esc_html_e( 'Nessuna prenotazione né blocco.', 'lu3g-booking' ); ?></p>
+					<?php else : ?>
+						<ul class="lu3g-cal-list">
+							<?php foreach ( $bookings as $i => $b ) : ?>
+								<li id="lu3g-cal-b<?php echo (int) $i; ?>" class="<?php echo esc_attr( self::css( $b ) ); ?>">
+									<i class="lu3g-cal-sw <?php echo esc_attr( self::css( $b ) ); ?>"></i>
+									<span>
+										<strong><?php echo esc_html( self::label( $b ) ); ?></strong>
+										<span><?php echo esc_html( self::range( $b ) ); ?></span>
+										<?php if ( $b['is_block'] && $b['note'] && $b['note'] !== $b['name'] ) : ?>
+											<span><?php echo esc_html( $b['note'] ); ?></span>
+										<?php endif; ?>
+									</span>
+									<?php if ( $b['is_block'] && $b['departure'] > $today ) : ?>
+										<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+											<input type="hidden" name="action" value="lu3g_booking_unblock">
+											<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
+											<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
+											<input type="hidden" name="ref" value="<?php echo esc_attr( $b['id'] ); ?>">
+											<?php wp_nonce_field( 'lu3g_booking_unblock_' . $b['id'] ); ?>
+											<button class="button button-small"><?php esc_html_e( 'Sblocca', 'lu3g-booking' ); ?></button>
+										</form>
+									<?php endif; ?>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					<?php endif; ?>
+					<p class="lu3g-help"><?php esc_html_e( 'Le prenotazioni vere si annullano da Beds24 o, se arrivano dal sito, dalla loro scheda.', 'lu3g-booking' ); ?></p>
+				</div>
+			</div>
+		</div>
+		<?php
+		LU3G_Booking_Admin::close();
+	}
+
+	private static function month( string $first, string $today, array $bookings, array $nights, array $closed ): void {
+		$last  = gmdate( 'Y-m-t', strtotime( $first ) );
+		$lead  = (int) gmdate( 'N', strtotime( $first ) ) - 1; // lunedì = 0
+		$label = wp_date( 'F Y', strtotime( $first . ' 12:00:00' ) );
+		echo '<div class="lu3g-cal-month"><h3>' . esc_html( ucfirst( $label ) ) . '</h3><div class="lu3g-cal-grid">';
+		foreach ( array( 'L', 'M', 'M', 'G', 'V', 'S', 'D' ) as $wd ) {
+			echo '<b>' . esc_html( $wd ) . '</b>';
+		}
+		echo str_repeat( '<span class="is-pad"></span>', $lead ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- markup fisso
+		for ( $d = $first; $d <= $last; $d = self::next_day( $d ) ) {
+			$cls   = 'is-free';
+			$title = __( 'Libera', 'lu3g-booking' );
+			$ref   = '';
+			if ( isset( $nights[ $d ] ) ) {
+				$b     = $bookings[ $nights[ $d ] ];
+				$cls   = self::css( $b );
+				$title = self::label( $b ) . ' · ' . self::range( $b );
+				$ref   = (string) $nights[ $d ];
+				if ( $b['arrival'] === $d ) {
+					$cls .= ' is-start';
+				}
+				if ( self::next_day( $d ) === $b['departure'] ) {
+					$cls .= ' is-end';
+				}
+			} elseif ( isset( $closed[ $d ] ) ) {
+				$cls   = 'is-closed';
+				$title = __( 'Chiusa in Beds24 (disponibilità a zero)', 'lu3g-booking' );
+			}
+			if ( $d < $today ) {
+				$cls .= ' is-past';
+			}
+			if ( $d === $today ) {
+				$cls .= ' is-today';
+			}
+			printf(
+				'<button type="button" class="lu3g-cal-day %1$s" data-date="%2$s" data-ref="%3$s" title="%4$s"%5$s>%6$d</button>',
+				esc_attr( $cls ),
+				esc_attr( $d ),
+				esc_attr( $ref ),
+				esc_attr( wp_date( 'j F', strtotime( $d . ' 12:00:00' ) ) . ' – ' . $title ),
+				$d < $today ? ' disabled' : '',
+				(int) gmdate( 'j', strtotime( $d ) )
+			);
+		}
+		echo '</div></div>';
+	}
+
+	private static function css( array $b ): string {
+		if ( $b['is_block'] ) {
+			return 'is-block';
+		}
+		return in_array( $b['status'], array( 'request', 'new', 'inquiry' ), true ) ? 'is-request' : 'is-booked';
+	}
+
+	private static function label( array $b ): string {
+		if ( $b['is_block'] ) {
+			return __( 'Bloccata', 'lu3g-booking' ) . ( $b['note'] ? ' – ' . $b['note'] : '' );
+		}
+		$name   = $b['name'] ?: __( 'Ospite', 'lu3g-booking' );
+		$known  = array( 'booking' => 'Booking.com', 'airbnb' => 'Airbnb', 'expedia' => 'Expedia', 'vrbo' => 'Vrbo', 'google' => 'Google' );
+		$src    = $known[ strtolower( $b['source'] ) ] ?? $b['source'];
+		$source = $src ? ' (' . $src . ')' : '';
+		return $name . $source;
+	}
+
+	private static function range( array $b ): string {
+		$a = strtotime( $b['arrival'] . ' 12:00:00' );
+		$p = strtotime( $b['departure'] . ' 12:00:00' );
+		$n = (int) round( ( $p - $a ) / DAY_IN_SECONDS );
+		return sprintf(
+			/* translators: 1: arrivo, 2: partenza, 3: notti */
+			__( '%1$s → %2$s · %3$s', 'lu3g-booking' ),
+			wp_date( 'j M', $a ),
+			wp_date( 'j M Y', $p ),
+			sprintf( _n( '%d notte', '%d notti', $n, 'lu3g-booking' ), $n )
+		);
+	}
+
+	private static function flash(): void {
+		$key = 'lu3g_booking_cal_msg_' . get_current_user_id();
+		$msg = get_transient( $key );
+		if ( ! is_array( $msg ) ) {
+			return;
+		}
+		delete_transient( $key );
+		echo '<p class="lu3g-flash' . ( 'error' === $msg[0] ? ' is-error' : '' ) . '">' . esc_html( $msg[1] ) . '</p>';
+	}
+
+	private static function done( string $type, string $message, int $unit, string $month ): void {
+		set_transient( 'lu3g_booking_cal_msg_' . get_current_user_id(), array( $type, $message ), MINUTE_IN_SECONDS );
+		wp_safe_redirect( self::url( array( 'alloggio' => $unit, 'mese' => preg_match( '/^\d{4}-\d{2}$/', $month ) ? $month : null ) ) );
+		exit;
+	}
+
+	/* =========================================================
+	 * Azioni
+	 * ========================================================= */
+
+	public static function handle_block(): void {
+		if ( ! current_user_can( LU3G_Booking_Admin::CAP ) ) {
+			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
+		}
+		check_admin_referer( 'lu3g_booking_block' );
+		$unit  = absint( $_POST['alloggio'] ?? 0 );
+		$month = sanitize_text_field( wp_unslash( $_POST['mese'] ?? '' ) );
+		$first = sanitize_text_field( wp_unslash( $_POST['prima'] ?? '' ) );
+		$last  = sanitize_text_field( wp_unslash( $_POST['ultima'] ?? '' ) );
+		$note  = sanitize_text_field( wp_unslash( $_POST['nota'] ?? '' ) );
+		$today = wp_date( 'Y-m-d' );
+
+		$channel = self::channel();
+		if ( ! $channel || ! isset( self::units()[ $unit ] ) ) {
+			self::done( 'error', __( 'Alloggio non valido o Beds24 non attivo.', 'lu3g-booking' ), $unit, $month );
+		}
+		if ( ! self::is_date( $first ) || ! self::is_date( $last ) || $last < $first ) {
+			self::done( 'error', __( 'Date non valide: l\'ultima notte deve essere uguale o successiva alla prima.', 'lu3g-booking' ), $unit, $month );
+		}
+		if ( $first < $today ) {
+			self::done( 'error', __( 'Non si possono bloccare date passate.', 'lu3g-booking' ), $unit, $month );
+		}
+		$departure = self::next_day( $last );
+		$nights    = LU3G_Booking_Pricing::nights( $first, $departure );
+		if ( $nights > self::MAX_NIGHTS ) {
+			self::done( 'error', sprintf( __( 'Al massimo %d notti per volta.', 'lu3g-booking' ), self::MAX_NIGHTS ), $unit, $month );
+		}
+
+		// Controllo in tempo reale: niente blocchi sopra prenotazioni o altri blocchi.
+		delete_transient( LU3G_Booking_Channel_Beds24::AVAIL_PREFIX . $unit );
+		$busy = LU3G_Booking_Bookings::unavailable_nights( $unit, $first, $last );
+		if ( is_wp_error( $busy ) ) {
+			self::done( 'error', $busy->get_error_message(), $unit, $month );
+		}
+		if ( $busy ) {
+			self::done( 'error', sprintf( __( 'Alcune notti sono già occupate o bloccate (%s): scegli solo notti libere.', 'lu3g-booking' ), implode( ', ', array_map( static fn( $d ) => wp_date( 'j M', strtotime( $d . ' 12:00:00' ) ), array_slice( $busy, 0, 6 ) ) ) . ( count( $busy ) > 6 ? '…' : '' ) ), $unit, $month );
+		}
+
+		$res  = $channel->create_block( $unit, $first, $departure, $note );
+		$user = wp_get_current_user();
+		$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+		$what = get_the_title( $unit ) . ', ' . $first . ' → ' . $departure;
+		if ( is_wp_error( $res ) ) {
+			LU3G_Booking_Log::error( 'Blocco date non riuscito (' . $what . '): ' . $res->get_error_message() );
+			self::done( 'error', $res->get_error_message(), $unit, $month );
+		}
+		LU3G_Booking_Log::add( 'Date bloccate dal calendario' . $who . ': ' . $what . ( $note ? ' (' . $note . ')' : '' ) . '. Beds24 #' . $res . '.' );
+		self::done(
+			'ok',
+			sprintf( _n( 'Bloccata %d notte. Le date sono chiuse nel sito, in Beds24 e sui portali collegati.', 'Bloccate %d notti. Le date sono chiuse nel sito, in Beds24 e sui portali collegati.', $nights, 'lu3g-booking' ), $nights ),
+			$unit,
+			gmdate( 'Y-m', strtotime( $first ) )
+		);
+	}
+
+	public static function handle_unblock(): void {
+		$ref = preg_replace( '/\D/', '', (string) wp_unslash( $_POST['ref'] ?? '' ) );
+		if ( ! current_user_can( LU3G_Booking_Admin::CAP ) ) {
+			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
+		}
+		check_admin_referer( 'lu3g_booking_unblock_' . $ref );
+		$unit    = absint( $_POST['alloggio'] ?? 0 );
+		$month   = sanitize_text_field( wp_unslash( $_POST['mese'] ?? '' ) );
+		$channel = self::channel();
+		if ( ! $channel ) {
+			self::done( 'error', __( 'Beds24 non è attivo.', 'lu3g-booking' ), $unit, $month );
+		}
+		$res  = $channel->remove_block( $ref );
+		$user = wp_get_current_user();
+		$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+		if ( is_wp_error( $res ) ) {
+			LU3G_Booking_Log::error( 'Sblocco date non riuscito (Beds24 #' . $ref . '): ' . $res->get_error_message() );
+			self::done( 'error', $res->get_error_message(), $unit, $month );
+		}
+		LU3G_Booking_Log::add( 'Date sbloccate dal calendario' . $who . ': ' . get_the_title( $unit ) . ', Beds24 #' . $ref . '.' );
+		self::done( 'ok', __( 'Date sbloccate: sono di nuovo prenotabili nel sito, in Beds24 e sui portali.', 'lu3g-booking' ), $unit, $month );
+	}
+}

@@ -209,3 +209,49 @@
 .lu3g-modal__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .lu3g-modal__danger.button-primary { background: #b32d2e; border-color: #b32d2e; }
 .lu3g-modal__danger.button-primary:hover, .lu3g-modal__danger.button-primary:focus { background: #8a2424; border-color: #8a2424; }
+
+/* Calendario (0.6.0) */
+.lu3g-flash.is-error { background: var(--l-red-bg); color: var(--l-red); }
+.lu3g-cal-nav { display: inline-flex; gap: 4px; margin-left: auto; }
+.lu3g-cal-legend { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 14px; font-size: 12.5px; color: var(--l-muted); }
+.lu3g-cal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lu3g-cal-sw { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--l-line); background: var(--l-bg); }
+.lu3g-cal-sw.is-booked { background: var(--l-blue); border-color: var(--l-blue); }
+.lu3g-cal-sw.is-request { background: #e8b14a; border-color: #d48a00; }
+.lu3g-cal-sw.is-block { background: repeating-linear-gradient(135deg, #3c3c3c 0 3px, #6b6b6b 3px 6px); border-color: #3c3c3c; }
+.lu3g-cal-sw.is-closed { background: var(--l-grey-bg); border-color: #c3c4c7; }
+@media (min-width: 1100px) { .lu3g-cols--cal { grid-template-columns: 1.5fr 1fr; align-items: start; } }
+.lu3g-cal { display: grid; gap: 24px; }
+@media (min-width: 1400px) { .lu3g-cal { grid-template-columns: 1fr 1fr; } }
+.lu3g-cal-month h3 { margin: 0 0 10px; font-size: 14px; }
+.lu3g-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 0; }
+.lu3g-cal-grid b { padding: 4px 0; text-align: center; font-size: 11px; font-weight: 600; color: var(--l-muted); }
+.lu3g-cal-day { position: relative; height: 40px; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--l-line); border-bottom: 1px solid var(--l-line); background: var(--l-bg); color: var(--l-text); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.lu3g-cal-day.is-free:hover:not(:disabled):not(.is-sel) { background: var(--l-soft); box-shadow: inset 0 0 0 2px var(--l-accent); }
+.lu3g-cal-day.is-booked { background: var(--l-blue); border-color: var(--l-blue); color: #fff; }
+.lu3g-cal-day.is-request { background: #f6d9a2; border-color: #e8b14a; color: #6b4000; }
+.lu3g-cal-day.is-block { background: repeating-linear-gradient(135deg, #3c3c3c 0 6px, #575757 6px 12px); border-color: #3c3c3c; color: #fff; }
+.lu3g-cal-day.is-closed { background: var(--l-grey-bg); color: var(--l-muted); text-decoration: line-through; cursor: default; }
+.lu3g-cal-day.is-start { border-top-left-radius: 8px; border-bottom-left-radius: 8px; margin-left: 3px; }
+.lu3g-cal-day.is-end { border-top-right-radius: 8px; border-bottom-right-radius: 8px; margin-right: 3px; }
+.lu3g-cal-day.is-past { opacity: .45; cursor: default; }
+.lu3g-cal-day.is-today { font-weight: 700; }
+.lu3g-cal-day.is-today::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.lu3g-cal-day.is-sel { background: var(--l-accent); border-color: var(--l-accent); color: #fff; }
+.lu3g-cal-day.is-sel-edge { font-weight: 700; box-shadow: inset 0 0 0 2px #fff; }
+.lu3g-cal-day:focus-visible { outline: 2px solid var(--l-accent); outline-offset: 1px; z-index: 1; }
+.lu3g-cal-grid .is-pad { border-top: 1px solid transparent; }
+.lu3g-cal-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.lu3g-cal-dates label, .lu3g-cal-note { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.lu3g-cal-note { margin-top: 12px; }
+.lu3g-cal-dates input, .lu3g-cal-note input { width: 100%; }
+.lu3g-cal-summary { min-height: 1.5em; margin: 10px 0 0; font-size: 13px; }
+.lu3g-cal-summary.is-error { color: var(--l-red); }
+.lu3g-cal-list { margin: 0; padding: 0; list-style: none; }
+.lu3g-cal-list li { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 6px; border-top: 1px solid var(--l-line); border-radius: 6px; transition: background .3s; }
+.lu3g-cal-list li:first-child { border-top: 0; }
+.lu3g-cal-list li .lu3g-cal-sw { margin-top: 3px; }
+.lu3g-cal-list li > span { flex: 1; display: grid; gap: 2px; min-width: 0; font-size: 13px; }
+.lu3g-cal-list li > span span { color: var(--l-muted); font-size: 12.5px; }
+.lu3g-cal-list li.is-hl { background: var(--l-amber-bg); }
+.lu3g-cal-list form { margin: 0; }

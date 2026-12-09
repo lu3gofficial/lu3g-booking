@@ -258,6 +258,136 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 		return $this->is_success( $res ) ? true : new WP_Error( 'lu3g_b24_release', 'Rilascio non accettato dal channel manager.' );
 	}
 
+	/* ---------- Calendario del pannello: prenotazioni e blocchi (dalla 0.6.0) ---------- */
+
+	/** Stato Beds24 delle date bloccate a mano (come "Blocca" nel calendario di Beds24). */
+	const STATUS_BLOCK = 'black';
+
+	/**
+	 * Prenotazioni e blocchi della camera che toccano le notti tra $from e $to (incluse), cancellate escluse.
+	 * Lettura in tempo reale, senza cache: la usa solo il pannello.
+	 * @return array|WP_Error  [ [ id, status, arrival, departure, name, source, note, is_block ] ]
+	 */
+	public function room_bookings( int $dimora_id, string $from, string $to ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		// arrivalTo / departureFrom: tutte le prenotazioni che si sovrappongono al periodo.
+		$res = $this->request( 'GET', '/bookings', array(
+			'roomId'        => $room,
+			'arrivalTo'     => $to,
+			'departureFrom' => $from,
+		) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		// Risposta attesa: { success, data: [ { id, roomId, status, arrival, departure, firstName, lastName, referer, channel, comments, notes } ] }
+		$out = array();
+		foreach ( (array) ( $res['data'] ?? array() ) as $b ) {
+			$status = (string) ( $b['status'] ?? '' );
+			if ( 'cancelled' === $status || empty( $b['arrival'] ) || empty( $b['departure'] ) ) {
+				continue;
+			}
+			if ( isset( $b['roomId'] ) && (string) $b['roomId'] !== (string) $room ) {
+				continue;
+			}
+			// La notte del giorno di partenza non è occupata.
+			if ( $b['departure'] <= $from || $b['arrival'] > $to ) {
+				continue;
+			}
+			$is_block = self::STATUS_BLOCK === $status;
+			$out[]    = array(
+				'id'        => (string) ( $b['id'] ?? '' ),
+				'status'    => $status,
+				'arrival'   => (string) $b['arrival'],
+				'departure' => (string) $b['departure'],
+				'name'      => trim( ( $b['firstName'] ?? '' ) . ' ' . ( $b['lastName'] ?? '' ) ),
+				'source'    => (string) ( $b['channel'] ?? '' ) ?: (string) ( $b['referer'] ?? '' ),
+				'note'      => trim( (string) ( $b['notes'] ?? '' ) ) ?: trim( (string) ( $b['comments'] ?? '' ) ),
+				'is_block'  => $is_block,
+			);
+		}
+		usort( $out, static fn( $a, $b ) => strcmp( $a['arrival'], $b['arrival'] ) );
+		return $out;
+	}
+
+	/**
+	 * Blocca le notti da $arrival a $departure (esclusa) con una prenotazione "black": in Beds24 appare
+	 * come un blocco del calendario e le date si chiudono anche su Booking.com e Airbnb.
+	 * @return string|WP_Error  ID del blocco in Beds24
+	 */
+	public function create_block( int $dimora_id, string $arrival, string $departure, string $note ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		$user = wp_get_current_user();
+		$who  = $user && $user->exists() ? $user->user_login : '';
+		$res  = $this->request( 'POST', '/bookings', array(), array( array(
+			'roomId'    => (int) $room,
+			'status'    => self::STATUS_BLOCK,
+			'arrival'   => $arrival,
+			'departure' => $departure,
+			'numAdult'  => 1,
+			'lastName'  => '' !== $note ? mb_substr( $note, 0, 60 ) : 'Bloccato dal sito',
+			'notes'     => $note,
+			'referer'   => LU3G_Booking_Settings::get( 'beds24_referer' ),
+			'comments'  => trim( 'Date bloccate dal pannello LU3G Booking' . ( $who ? ' da ' . $who : '' ) . '.' ),
+		) ) );
+		self::flush_cache( $dimora_id );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		$id = $this->extract_id( $res );
+		if ( ! $id ) {
+			LU3G_Booking_Log::error( 'Beds24: blocco date non creato: ' . wp_json_encode( $res ) );
+			return new WP_Error( 'lu3g_b24_block', 'Beds24 non ha accettato il blocco delle date.' );
+		}
+		return $id;
+	}
+
+	/**
+	 * Toglie un blocco: lo elimina in Beds24 (come "Sblocca"); se l'eliminazione non riesce lo mette come cancellato.
+	 * Rifiuta le prenotazioni vere: si annullano da Beds24 o dalla scheda della prenotazione.
+	 * @return true|WP_Error
+	 */
+	public function remove_block( string $ref ) {
+		$ref = preg_replace( '/\D/', '', $ref );
+		if ( '' === $ref ) {
+			return new WP_Error( 'lu3g_b24_block', 'Blocco non valido.' );
+		}
+		$cur = $this->request( 'GET', '/bookings', array( 'id' => $ref ) );
+		if ( is_wp_error( $cur ) ) {
+			return $cur;
+		}
+		$row = $cur['data'][0] ?? null;
+		if ( ! $row ) {
+			self::flush_cache();
+			return true; // già eliminato
+		}
+		if ( self::STATUS_BLOCK !== ( $row['status'] ?? '' ) ) {
+			return new WP_Error( 'lu3g_b24_not_block', 'Questa è una prenotazione, non un blocco: si annulla da Beds24 o dalla scheda della prenotazione.' );
+		}
+		$res = $this->request( 'DELETE', '/bookings', array( 'id' => $ref ) );
+		if ( is_wp_error( $res ) || ! $this->is_success( $res ) ) {
+			$res = $this->request( 'POST', '/bookings', array(), array( array(
+				'id'     => (int) $ref,
+				'status' => 'cancelled',
+			) ) );
+			if ( is_wp_error( $res ) ) {
+				self::flush_cache();
+				return $res;
+			}
+			if ( ! $this->is_success( $res ) ) {
+				self::flush_cache();
+				return new WP_Error( 'lu3g_b24_unblock', 'Beds24 non ha accettato lo sblocco delle date.' );
+			}
+		}
+		self::flush_cache();
+		return true;
+	}
+
 	/* ---------- Utilità ---------- */
 
 	private function room_id( int $dimora_id ) {

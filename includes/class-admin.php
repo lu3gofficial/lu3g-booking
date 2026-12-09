@@ -1,7 +1,8 @@
 <?php
 /**
  * wp-admin → LU3G Booking: panoramica, elenco e dettaglio prenotazioni, impostazioni a schede, registro.
- * Il pannello è in sola lettura sulle prenotazioni: rimborsi e modifiche si fanno da Stripe/PayPal e Beds24.
+ * Rimborsi e modifiche delle prenotazioni si fanno da Stripe/PayPal e Beds24; dal pannello si annullano
+ * le prenotazioni del sito e si bloccano o sbloccano le date (Calendario, dalla 0.6.0).
  * Delle chiavi mostra solo SE sono presenti, mai il loro valore.
  */
 
@@ -27,6 +28,7 @@ class LU3G_Booking_Admin {
 		return array(
 			''          => array( __( 'Panoramica', 'lu3g-booking' ), 'page_dashboard' ),
 			'-list'     => array( __( 'Prenotazioni', 'lu3g-booking' ), 'page_list' ),
+			'-calendar' => array( __( 'Calendario', 'lu3g-booking' ), 'page_calendar' ),
 			'-settings' => array( __( 'Impostazioni', 'lu3g-booking' ), 'page_settings' ),
 			'-log'      => array( __( 'Registro', 'lu3g-booking' ), 'page_log' ),
 		);
@@ -92,6 +94,14 @@ class LU3G_Booking_Admin {
 		wp_enqueue_style( 'wp-color-picker' );
 		wp_enqueue_script( 'wp-color-picker' );
 		wp_add_inline_script( 'wp-color-picker', 'jQuery(function($){$(".lu3g-color").wpColorPicker();});' );
+		if ( false !== strpos( $hook, self::SLUG . '-calendar' ) ) {
+			wp_enqueue_script( 'lu3g-booking-calendar', LU3G_BOOKING_URL . 'assets/admin-calendar.js', array(), LU3G_BOOKING_VERSION, true );
+		}
+	}
+
+	/** Calendario delle date con blocco e sblocco (dalla 0.6.0). */
+	public static function page_calendar(): void {
+		LU3G_Booking_Calendar::render();
 	}
 
 	public static function action_links( array $links ): array {
@@ -772,7 +782,7 @@ class LU3G_Booking_Admin {
 		return '<code>' . esc_html( $ref ) . '</code>';
 	}
 
-	private static function open( string $title, string $back = '' ): void {
+	public static function open( string $title, string $back = '' ): void {
 		echo '<div class="wrap lu3g-admin">';
 		echo '<header class="lu3g-head"><div class="lu3g-head__brand"><span class="lu3g-logo" aria-hidden="true"></span><span>LU3G Booking</span></div>';
 		echo '<h1 class="lu3g-head__title">';
@@ -792,7 +802,7 @@ class LU3G_Booking_Admin {
 		echo '</nav>';
 	}
 
-	private static function close(): void {
+	public static function close(): void {
 		echo '<footer class="lu3g-foot">LU3G Booking ' . esc_html( LU3G_BOOKING_VERSION ) . '</footer></div>';
 	}
 
