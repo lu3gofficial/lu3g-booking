@@ -7,6 +7,13 @@
 - "Arrotondamento angoli" vale anche per scheda, pulsanti, campi e date del modulo a passi.
 - Telefono: avanzamento, titoli e passo Ospiti più compatti, meno spazio vuoto sotto il contenuto. Nel riepilogo notti ed email vanno su una seconda riga più leggera e "Modifica" resta allineato in alto.
 - Corrette le sottili righe bianche tra i giorni dell'intervallo scelto.
+- **Pannello da telefono**: tutte le schede (Panoramica, Prenotazioni, scheda della prenotazione, Calendario, Impostazioni, Registro) sono pensate per lo schermo piccolo.
+  - Schede del pannello, filtri di stato e schede delle impostazioni su una riga che scorre di lato, con la voce scelta sempre in vista.
+  - Elenco prenotazioni come schede toccabili: ospite e stato in alto, date e importo sotto, alloggio e numero in fondo. Filtri a tutta larghezza.
+  - Panoramica con i numeri due per riga; etichette sopra i valori nei riquadri (soggiorno, ospite, pagamento, collegamenti).
+  - Calendario: frecce e "Oggi" su una riga, giorni più alti da toccare; scelta l'ultima notte, la pagina scorre da sola al modulo "Blocca date".
+  - Impostazioni: "Salva le modifiche" resta sempre in fondo allo schermo; campi numerici più larghi, interruttori più grandi.
+  - Registro: data e prenotazione in alto, messaggio intero sotto. "Annulla prenotazione" e la finestra di conferma a tutta larghezza.
 
 ## 0.6.0
 - Nuova scheda **Calendario** nel pannello: un unico punto di controllo delle date. Per ogni alloggio mostra due mesi con le prenotazioni (sito, Booking.com, Airbnb…), quelle in attesa di pagamento, i blocchi e le notti chiuse lette in tempo reale da Beds24.
