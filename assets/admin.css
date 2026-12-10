@@ -138,6 +138,7 @@
 .lu3g-table tbody tr:hover td { background: #fafafa; }
 .lu3g-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .lu3g-table--log tr.is-error td { background: #fff8f8; }
+.lu3g-table--log .c-msg { overflow-wrap: anywhere; } /* riferimenti lunghi (cs_test_…, pi_…) vanno a capo */
 @media (max-width: 782px) {
 	.lu3g-table thead { display: none; }
 	.lu3g-table tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 14px; border-bottom: 1px solid var(--l-line); }
@@ -344,7 +345,7 @@
 	/* registro: data e numero in alto, messaggio sotto */
 	.lu3g-table--log tr {
 		display: grid;
-		grid-template-columns: auto auto 1fr;
+		grid-template-columns: auto auto minmax(0, 1fr);
 		grid-template-areas: "dot when ref" "msg msg msg";
 		align-items: center;
 		gap: 4px 8px;
@@ -356,7 +357,7 @@
 	.lu3g-table--log .c-dot .lu3g-dot { margin: 0; }
 	.lu3g-table--log .c-when { grid-area: when; font-size: 12.5px; }
 	.lu3g-table--log .c-ref { grid-area: ref; justify-self: end; font-size: 13px; }
-	.lu3g-table--log .c-msg { grid-area: msg; line-height: 1.45; }
+	.lu3g-table--log .c-msg { grid-area: msg; min-width: 0; line-height: 1.45; }
 
 	.lu3g-pages .page-numbers { min-width: 40px; height: 40px; }
 
