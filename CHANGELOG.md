@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1
+- Registro: i messaggi con riferimenti lunghi (per esempio cs_test_…) vanno a capo invece di essere tagliati, soprattutto da telefono.
+
 ## 0.7.0
 - Modulo a passi, calendario: su schermi larghi (computer, tablet in orizzontale) si vedono due mesi affiancati; su telefono resta un mese. Le frecce e la tastiera scorrono di un mese alla volta.
 - Nuova impostazione **Aspetto → Font dei titoli**: il nome di un font già caricato dal sito (per esempio Cormorant Garamond). Lo usano titoli, nomi dei mesi, numero di ospiti e totale. Vuoto = stesso font del testo.
