@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+- Modulo a passi, calendario: su schermi larghi (computer, tablet in orizzontale) si vedono due mesi affiancati; su telefono resta un mese. Le frecce e la tastiera scorrono di un mese alla volta.
+- Nuova impostazione **Aspetto → Font dei titoli**: il nome di un font già caricato dal sito (per esempio Cormorant Garamond). Lo usano titoli, nomi dei mesi, numero di ospiti e totale. Vuoto = stesso font del testo.
+- Il pulsante "+" degli ospiti non è più rosa: prende il colore principale come il resto del modulo.
+- "Arrotondamento angoli" vale anche per scheda, pulsanti, campi e date del modulo a passi.
+- Telefono: avanzamento, titoli e passo Ospiti più compatti, meno spazio vuoto sotto il contenuto. Nel riepilogo notti ed email vanno su una seconda riga più leggera e "Modifica" resta allineato in alto.
+- Corrette le sottili righe bianche tra i giorni dell'intervallo scelto.
+
 ## 0.6.0
 - Nuova scheda **Calendario** nel pannello: un unico punto di controllo delle date. Per ogni alloggio mostra due mesi con le prenotazioni (sito, Booking.com, Airbnb…), quelle in attesa di pagamento, i blocchi e le notti chiuse lette in tempo reale da Beds24.
 - **Blocca date**: si clicca la prima e l'ultima notte (o si scelgono nei campi), si aggiunge un motivo facoltativo e le date si chiudono nel sito, in Beds24 e sui portali collegati, come con "Blocca" nel calendario di Beds24 (prenotazione Beds24 con stato "black"). Il plugin rifiuta i blocchi sopra notti già occupate.

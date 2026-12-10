@@ -556,7 +556,8 @@ class LU3G_Booking_Admin {
 				self::field( __( 'Colore del testo', 'lu3g-booking' ), self::color( "{$n}[color_text]", $s['color_text'] ) );
 				self::field( __( 'Colore di sfondo', 'lu3g-booking' ), self::color( "{$n}[color_bg]", $s['color_bg'] ), __( 'Sfondo di calendario e campi.', 'lu3g-booking' ) );
 				self::field( __( 'Arrotondamento angoli', 'lu3g-booking' ), self::input( "{$n}[radius]", $s['radius'], 'number' ) . ' px', __( '0 = angoli vivi.', 'lu3g-booking' ) );
-				echo '<p class="lu3g-help lu3g-help--block">' . esc_html__( 'Font e dimensioni del testo arrivano dal tema. Per altri ritocchi si possono sovrascrivere le variabili CSS --lu3g-bk-* (vedi README).', 'lu3g-booking' ) . '</p>';
+				self::field( __( 'Font dei titoli', 'lu3g-booking' ), self::input( "{$n}[font_heading]", $s['font_heading'] ?? '', 'text', 'Cormorant Garamond' ), __( 'Il nome di un font già caricato dal sito, per esempio quello dei titoli del tema. Vuoto = stesso font del testo.', 'lu3g-booking' ) );
+				echo '<p class="lu3g-help lu3g-help--block">' . esc_html__( 'Font del testo e dimensioni arrivano dal tema. Per altri ritocchi si possono sovrascrivere le variabili CSS --lu3g-bk-* (vedi README).', 'lu3g-booking' ) . '</p>';
 				?>
 				<div class="lu3g-preview" style="<?php echo esc_attr( sprintf( '--a:%s;--t:%s;--b:%s;--r:%dpx', $s['color_accent'], $s['color_text'], $s['color_bg'], (int) $s['radius'] ) ); ?>">
 					<span class="lu3g-preview__label"><?php esc_html_e( 'Anteprima', 'lu3g-booking' ); ?></span>

@@ -51,6 +51,7 @@ class LU3G_Booking_Settings {
 			'color_text'          => '#2b2b27',
 			'color_bg'            => '#ffffff',
 			'radius'              => 0,
+			'font_heading'        => '',            // font dei titoli del modulo (vuoto = quello del tema)
 			// Stati Beds24: DA VERIFICARE con l'account di prova (vedi README).
 			'beds24_status_hold'      => 'request',
 			'beds24_status_confirmed' => 'confirmed',
@@ -157,6 +158,10 @@ class LU3G_Booking_Settings {
 		}
 		if ( $has( 'contact_url' ) ) {
 			$out['contact_url'] = esc_url_raw( (string) $in['contact_url'] );
+		}
+		if ( $has( 'font_heading' ) ) {
+			// solo il nome della famiglia: niente virgolette, punti e virgola o parentesi nel CSS
+			$out['font_heading'] = trim( preg_replace( '/[^\p{L}\p{N} \-]/u', '', sanitize_text_field( $in['font_heading'] ) ) );
 		}
 		if ( $has( 'brand_name' ) ) {
 			$out['brand_name'] = sanitize_text_field( $in['brand_name'] );
