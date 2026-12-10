@@ -613,6 +613,14 @@
 			view = { chipA: chipA, chipD: chipD, pill: pill, clear: clear, cal: cal, hint: hint };
 			bindCal( cal );
 			renderCal();
+			if ( window.ResizeObserver && ! st.resizeWatch ) {
+				st.resizeWatch = new window.ResizeObserver( function () {
+					if ( view.cal && view.cal.isConnected && st.months && monthsShown() !== st.months ) {
+						renderCal();
+					}
+				} );
+				st.resizeWatch.observe( root );
+			}
 		}
 
 		function chip( node, label, value, active ) {
@@ -674,16 +682,21 @@
 				return;
 			}
 
+			var count = monthsShown();
 			var minView = today.slice( 0, 8 ) + '01';
-			var maxView = lastDay.slice( 0, 8 ) + '01';
+			var maxView = shiftMonth( lastDay, 1 - count );
+			if ( maxView < minView ) {
+				maxView = minView;
+			}
 			if ( st.view < minView ) {
 				st.view = minView;
 			}
 			if ( st.view > maxView ) {
 				st.view = maxView;
 			}
+			st.months = count;
+			cal.classList.toggle( 'is-double', count > 1 );
 
-			var nav = el( 'div', 'lu3g-bk__w-mnav' );
 			var prev = btn( 'lu3g-bk__w-round', null, T.prevMonth );
 			prev.appendChild( icon( 'back' ) );
 			var next = btn( 'lu3g-bk__w-round', null, T.nextMonth );
@@ -696,63 +709,27 @@
 			next.addEventListener( 'click', function () {
 				moveMonth( 1 );
 			} );
-			var mtitle = el( 'p', 'lu3g-bk__w-mtitle', cap( fmt( st.view, { month: 'long', year: 'numeric' } ) ) );
-			mtitle.setAttribute( 'aria-live', 'polite' );
-			nav.appendChild( prev );
-			nav.appendChild( mtitle );
-			nav.appendChild( next );
-			cal.appendChild( nav );
 
-			var month = el( 'div', 'lu3g-bk__w-month' );
-			if ( dir && ! reducedMotion() ) {
-				month.classList.add( dir > 0 ? 'is-in-next' : 'is-in-prev' );
-			}
-			var grid = el( 'div', 'lu3g-bk__w-grid' );
-			grid.setAttribute( 'role', 'grid' );
-			grid.setAttribute( 'aria-label', mtitle.textContent );
-			grid.classList.toggle( 'is-loading', st.loading );
-			grid.setAttribute( 'aria-busy', st.loading ? 'true' : 'false' );
-
-			var row = el( 'div', 'lu3g-bk__w-row lu3g-bk__w-wd' );
-			row.setAttribute( 'role', 'row' );
-			for ( var w = 0; w < 7; w++ ) {
-				var wd = el( 'span', 'lu3g-bk__w-wdname', fmt( addDays( '2024-01-01', w ), { weekday: 'short' } ).replace( '.', '' ) );
-				wd.setAttribute( 'role', 'columnheader' );
-				wd.setAttribute( 'aria-label', fmt( addDays( '2024-01-01', w ), { weekday: 'long' } ) );
-				row.appendChild( wd );
-			}
-			grid.appendChild( row );
-
-			var ym = st.view.slice( 0, 7 );
-			var offset = ( toDate( st.view ).getUTCDay() + 6 ) % 7; // lunedì = 0
 			var nightsSel = st.arrival && st.departure ? nightsBetween( st.arrival, st.departure ) : 0;
 			var step = nightsSel ? Math.min( 30, 700 / nightsSel ) : 0;
-			row = null;
-			var cellIndex = 0;
-			function newRow() {
-				row = el( 'div', 'lu3g-bk__w-row' );
-				row.setAttribute( 'role', 'row' );
-				grid.appendChild( row );
+			var months = el( 'div', 'lu3g-bk__w-months' );
+			if ( dir && ! reducedMotion() ) {
+				months.classList.add( dir > 0 ? 'is-in-next' : 'is-in-prev' );
 			}
-			newRow();
-			for ( var e = 0; e < offset; e++ ) {
-				var empty = el( 'span', 'lu3g-bk__w-empty' );
-				empty.setAttribute( 'role', 'gridcell' );
-				row.appendChild( empty );
-				cellIndex++;
+			for ( var mi = 0; mi < count; mi++ ) {
+				var start = shiftMonth( st.view, mi );
+				var nav = el( 'div', 'lu3g-bk__w-mnav' );
+				var mtitle = el( 'p', 'lu3g-bk__w-mtitle', cap( fmt( start, { month: 'long', year: 'numeric' } ) ) );
+				mtitle.setAttribute( 'aria-live', 'polite' );
+				nav.appendChild( mi === 0 ? prev : el( 'span', 'lu3g-bk__w-round-gap' ) );
+				nav.appendChild( mtitle );
+				nav.appendChild( mi === count - 1 ? next : el( 'span', 'lu3g-bk__w-round-gap' ) );
+				var month = el( 'div', 'lu3g-bk__w-month' );
+				month.appendChild( nav );
+				month.appendChild( buildMonth( start, mtitle.textContent, step ) );
+				months.appendChild( month );
 			}
-			for ( var d = st.view; d.slice( 0, 7 ) === ym; d = addDays( d, 1 ) ) {
-				if ( cellIndex && cellIndex % 7 === 0 ) {
-					newRow();
-				}
-				var cell = el( 'span', 'lu3g-bk__w-cell' );
-				cell.setAttribute( 'role', 'gridcell' );
-				cell.appendChild( renderDay( d, step ) );
-				row.appendChild( cell );
-				cellIndex++;
-			}
-			month.appendChild( grid );
-			cal.appendChild( month );
+			cal.appendChild( months );
 
 			// un solo giorno raggiungibile con Tab (roving tabindex)
 			var target = st.focus || st.departure || st.arrival;
@@ -772,6 +749,57 @@
 			st.animRange = false;
 			st.pop = '';
 			updateFoot();
+		}
+
+		function buildMonth( start, title, step ) {
+			var grid = el( 'div', 'lu3g-bk__w-grid' );
+			grid.setAttribute( 'role', 'grid' );
+			grid.setAttribute( 'aria-label', title );
+			grid.classList.toggle( 'is-loading', st.loading );
+			grid.setAttribute( 'aria-busy', st.loading ? 'true' : 'false' );
+
+			var row = el( 'div', 'lu3g-bk__w-row lu3g-bk__w-wd' );
+			row.setAttribute( 'role', 'row' );
+			for ( var w = 0; w < 7; w++ ) {
+				var wd = el( 'span', 'lu3g-bk__w-wdname', fmt( addDays( '2024-01-01', w ), { weekday: 'short' } ).replace( '.', '' ) );
+				wd.setAttribute( 'role', 'columnheader' );
+				wd.setAttribute( 'aria-label', fmt( addDays( '2024-01-01', w ), { weekday: 'long' } ) );
+				row.appendChild( wd );
+			}
+			grid.appendChild( row );
+
+			var ym = start.slice( 0, 7 );
+			var offset = ( toDate( start ).getUTCDay() + 6 ) % 7; // lunedì = 0
+			row = null;
+			var cellIndex = 0;
+			function newRow() {
+				row = el( 'div', 'lu3g-bk__w-row' );
+				row.setAttribute( 'role', 'row' );
+				grid.appendChild( row );
+			}
+			newRow();
+			for ( var e = 0; e < offset; e++ ) {
+				var empty = el( 'span', 'lu3g-bk__w-empty' );
+				empty.setAttribute( 'role', 'gridcell' );
+				row.appendChild( empty );
+				cellIndex++;
+			}
+			for ( var d = start; d.slice( 0, 7 ) === ym; d = addDays( d, 1 ) ) {
+				if ( cellIndex && cellIndex % 7 === 0 ) {
+					newRow();
+				}
+				var cell = el( 'span', 'lu3g-bk__w-cell' );
+				cell.setAttribute( 'role', 'gridcell' );
+				cell.appendChild( renderDay( d, step ) );
+				row.appendChild( cell );
+				cellIndex++;
+			}
+			return grid;
+		}
+
+		// due mesi affiancati quando la scheda è abbastanza larga, uno su telefono
+		function monthsShown() {
+			return root.clientWidth >= 700 ? 2 : 1;
 		}
 
 		function setHint( text ) {
@@ -952,7 +980,8 @@
 					return;
 				}
 				st.focus = d;
-				if ( d.slice( 0, 7 ) !== st.view.slice( 0, 7 ) ) {
+				var shownEnd = shiftMonth( st.view, st.months || 1 );
+				if ( d < st.view || d >= shownEnd ) {
 					moveMonth( d > cur ? 1 : -1, d );
 				} else {
 					focusDay( d );
@@ -1299,9 +1328,9 @@
 			var rows = el( 'dl', 'lu3g-bk__w-review' );
 			var n = nightsBetween( st.arrival, st.departure );
 			var long = { weekday: 'short', day: 'numeric', month: 'short' };
-			reviewRow( rows, T.rowDates, fmt( st.arrival, long ) + ' → ' + fmt( st.departure, Object.assign( { year: 'numeric' }, long ) ) + ' · ' + plural( n, T.night, T.nights ), 0 );
+			reviewRow( rows, T.rowDates, [ fmt( st.arrival, long ) + ' → ' + fmt( st.departure, Object.assign( { year: 'numeric' }, long ) ), plural( n, T.night, T.nights ) ], 0 );
 			reviewRow( rows, T.rowGuests, plural( st.guests, T.guest, T.guests ), 1 );
-			reviewRow( rows, T.rowHolder, ( st.data.nome.trim() + ' ' + st.data.cognome.trim() ) + ' · ' + st.data.email.trim(), 2 );
+			reviewRow( rows, T.rowHolder, [ st.data.nome.trim() + ' ' + st.data.cognome.trim(), st.data.email.trim() ], 2 );
 			p.appendChild( rows );
 
 			var quote = el( 'div', 'lu3g-bk__w-quote' );
@@ -1378,7 +1407,12 @@
 		function reviewRow( dl, k, v, stepIdx ) {
 			var row = el( 'div', 'lu3g-bk__w-rrow' );
 			row.appendChild( el( 'dt', 'lu3g-bk__w-rk', k ) );
-			row.appendChild( el( 'dd', 'lu3g-bk__w-rv', v ) );
+			var val = el( 'dd', 'lu3g-bk__w-rv' );
+			// la seconda riga (notti, email) va a capo e resta più leggera
+			( Array.isArray( v ) ? v : [ v ] ).forEach( function ( line, i ) {
+				val.appendChild( el( 'span', i ? 'lu3g-bk__w-rv-sub' : 'lu3g-bk__w-rv-main', line ) );
+			} );
+			row.appendChild( val );
 			var dd = el( 'dd', 'lu3g-bk__w-redit' );
 			var e = btn( 'lu3g-bk__w-link', T.edit, sf( T.editLabel, k ) );
 			e.addEventListener( 'click', function () {

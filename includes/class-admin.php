@@ -313,25 +313,25 @@ class LU3G_Booking_Admin {
 					<?php endif; ?>
 					<?php foreach ( $rows as $b ) : ?>
 						<?php $link = self::url( '-list', array( 'id' => (int) $b['id'] ) ); ?>
-						<tr>
-							<td class="lu3g-muted"><a href="<?php echo esc_url( $link ); ?>"><?php echo (int) $b['id']; ?></a></td>
-							<td>
-								<a class="lu3g-strong" href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( trim( $b['first_name'] . ' ' . $b['last_name'] ) ?: '—' ); ?></a>
+						<tr class="lu3g-row">
+							<td class="lu3g-muted c-id"><a href="<?php echo esc_url( $link ); ?>"><?php echo (int) $b['id']; ?></a></td>
+							<td class="c-guest">
+								<a class="lu3g-strong lu3g-row__link" href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( trim( $b['first_name'] . ' ' . $b['last_name'] ) ?: '—' ); ?></a>
 								<span class="lu3g-sub"><?php echo esc_html( $b['email'] ); ?></span>
 							</td>
-							<td><?php echo esc_html( get_the_title( (int) $b['dimora_id'] ) ); ?></td>
-							<td>
+							<td class="c-unit"><?php echo esc_html( get_the_title( (int) $b['dimora_id'] ) ); ?></td>
+							<td class="c-stay">
 								<?php echo esc_html( self::range_label( $b ) ); ?>
 								<span class="lu3g-sub"><?php echo esc_html( self::nights_label( $b ) . ' · ' . sprintf( _n( '%d ospite', '%d ospiti', (int) $b['guests'], 'lu3g-booking' ), (int) $b['guests'] ) ); ?></span>
 							</td>
-							<td class="num">
+							<td class="num c-amount">
 								<?php echo esc_html( LU3G_Booking_Pricing::format( (int) $b['amount_total'] ) ); ?>
 								<?php if ( (int) $b['amount_paid'] && (int) $b['amount_paid'] !== (int) $b['amount_total'] ) : ?>
 									<span class="lu3g-sub"><?php echo esc_html( sprintf( __( 'pagato %s', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ) ) ); ?></span>
 								<?php endif; ?>
 							</td>
-							<td><?php self::badge( $b['status'] ); ?></td>
-							<td class="lu3g-muted"><?php echo esc_html( self::local_time( $b['created_at'] ) ); ?></td>
+							<td class="c-status"><?php self::badge( $b['status'] ); ?></td>
+							<td class="lu3g-muted c-date"><span class="lu3g-only-mobile">#<?php echo (int) $b['id']; ?> · <?php esc_html_e( 'ricevuta', 'lu3g-booking' ); ?> </span><?php echo esc_html( self::local_time( $b['created_at'] ) ); ?></td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
@@ -556,7 +556,8 @@ class LU3G_Booking_Admin {
 				self::field( __( 'Colore del testo', 'lu3g-booking' ), self::color( "{$n}[color_text]", $s['color_text'] ) );
 				self::field( __( 'Colore di sfondo', 'lu3g-booking' ), self::color( "{$n}[color_bg]", $s['color_bg'] ), __( 'Sfondo di calendario e campi.', 'lu3g-booking' ) );
 				self::field( __( 'Arrotondamento angoli', 'lu3g-booking' ), self::input( "{$n}[radius]", $s['radius'], 'number' ) . ' px', __( '0 = angoli vivi.', 'lu3g-booking' ) );
-				echo '<p class="lu3g-help lu3g-help--block">' . esc_html__( 'Font e dimensioni del testo arrivano dal tema. Per altri ritocchi si possono sovrascrivere le variabili CSS --lu3g-bk-* (vedi README).', 'lu3g-booking' ) . '</p>';
+				self::field( __( 'Font dei titoli', 'lu3g-booking' ), self::input( "{$n}[font_heading]", $s['font_heading'] ?? '', 'text', 'Cormorant Garamond' ), __( 'Il nome di un font già caricato dal sito, per esempio quello dei titoli del tema. Vuoto = stesso font del testo.', 'lu3g-booking' ) );
+				echo '<p class="lu3g-help lu3g-help--block">' . esc_html__( 'Font del testo e dimensioni arrivano dal tema. Per altri ritocchi si possono sovrascrivere le variabili CSS --lu3g-bk-* (vedi README).', 'lu3g-booking' ) . '</p>';
 				?>
 				<div class="lu3g-preview" style="<?php echo esc_attr( sprintf( '--a:%s;--t:%s;--b:%s;--r:%dpx', $s['color_accent'], $s['color_text'], $s['color_bg'], (int) $s['radius'] ) ); ?>">
 					<span class="lu3g-preview__label"><?php esc_html_e( 'Anteprima', 'lu3g-booking' ); ?></span>
@@ -602,10 +603,10 @@ class LU3G_Booking_Admin {
 					<?php endif; ?>
 					<?php foreach ( $rows as $r ) : ?>
 						<tr class="is-<?php echo esc_attr( $r['level'] ); ?>">
-							<td class="lu3g-muted lu3g-nowrap"><?php echo esc_html( self::local_time( $r['created_at'] ) ); ?></td>
-							<td><i class="lu3g-dot lu3g-dot--<?php echo esc_attr( array( 'error' => 'red', 'warning' => 'amber' )[ $r['level'] ] ?? 'grey' ); ?>" title="<?php echo esc_attr( $r['level'] ); ?>"></i></td>
-							<td><?php echo $r['booking_id'] ? '<a href="' . esc_url( self::url( '-list', array( 'id' => (int) $r['booking_id'] ) ) ) . '">#' . (int) $r['booking_id'] . '</a>' : '<span class="lu3g-muted">—</span>'; ?></td>
-							<td><?php echo esc_html( $r['message'] ); ?></td>
+							<td class="lu3g-muted lu3g-nowrap c-when"><?php echo esc_html( self::local_time( $r['created_at'] ) ); ?></td>
+							<td class="c-dot"><i class="lu3g-dot lu3g-dot--<?php echo esc_attr( array( 'error' => 'red', 'warning' => 'amber' )[ $r['level'] ] ?? 'grey' ); ?>" title="<?php echo esc_attr( $r['level'] ); ?>"></i></td>
+							<td class="c-ref"><?php echo $r['booking_id'] ? '<a href="' . esc_url( self::url( '-list', array( 'id' => (int) $r['booking_id'] ) ) ) . '">#' . (int) $r['booking_id'] . '</a>' : '<span class="lu3g-muted">—</span>'; ?></td>
+							<td class="c-msg"><?php echo esc_html( $r['message'] ); ?></td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
@@ -804,6 +805,8 @@ class LU3G_Booking_Admin {
 
 	public static function close(): void {
 		echo '<footer class="lu3g-foot">LU3G Booking ' . esc_html( LU3G_BOOKING_VERSION ) . '</footer></div>';
+		// su telefono schede e filtri scorrono di lato: porta in vista la voce scelta
+		echo '<script>document.querySelectorAll(".lu3g-nav .is-active,.lu3g-pills .is-current,.lu3g-tabs .is-current").forEach(function(a){var n=a.parentNode;if(n.scrollWidth>n.clientWidth){n.scrollLeft=a.offsetLeft-n.offsetLeft-12;}});</script>';
 	}
 
 	private static function section( string $title ): void {

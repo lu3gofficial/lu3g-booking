@@ -83,12 +83,14 @@ class LU3G_Booking_Frontend {
 				'resBack'       => __( 'Torna alla prenotazione', 'lu3g-booking' ),
 			),
 		) );
+		$font = trim( preg_replace( '/[^\p{L}\p{N} \-]/u', '', (string) ( $s['font_heading'] ?? '' ) ) );
 		wp_add_inline_style( 'lu3g-booking', sprintf(
-			'.lu3g-bk{--lu3g-bk-accent:%1$s;--lu3g-bk-text:%2$s;--lu3g-bk-bg:%3$s;--lu3g-bk-radius:%4$dpx}',
+			'.lu3g-bk{--lu3g-bk-accent:%1$s;--lu3g-bk-text:%2$s;--lu3g-bk-bg:%3$s;--lu3g-bk-radius:%4$dpx%5$s}',
 			esc_attr( $s['color_accent'] ),
 			esc_attr( $s['color_text'] ),
 			esc_attr( $s['color_bg'] ),
-			(int) $s['radius']
+			(int) $s['radius'],
+			'' !== $font ? ';--lu3g-bk-heading-font:"' . $font . '",Georgia,serif' : ''
 		) );
 	}
 

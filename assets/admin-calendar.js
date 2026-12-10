@@ -91,6 +91,12 @@
 		} else {
 			last.value = s;
 			start = null;
+			paint();
+			// su telefono e tablet il modulo è sotto il calendario: lo porta in vista con il riepilogo
+			if ( window.matchMedia( '(max-width: 1099px)' ).matches ) {
+				form.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+			}
+			return;
 		}
 		paint();
 	} );
