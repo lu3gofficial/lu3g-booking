@@ -509,13 +509,16 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 	}
 
 	private function token() {
-		$cached = get_transient( self::TOKEN_CACHE );
-		if ( $cached ) {
-			return $cached;
-		}
 		$refresh = LU3G_Booking_Settings::secret( 'LU3G_BOOKING_BEDS24_REFRESH_TOKEN' );
 		if ( '' === $refresh ) {
 			return new WP_Error( 'lu3g_b24_auth', 'Manca LU3G_BOOKING_BEDS24_REFRESH_TOKEN in wp-config.php.' );
+		}
+		// Se in wp-config.php cambia la chiave (per esempio una nuova con più permessi), il token in cache
+		// della vecchia non vale più: l'impronta della chiave è nell'impronta salvata.
+		$cached = get_transient( self::TOKEN_CACHE );
+		$finger = substr( hash( 'sha256', $refresh ), 0, 12 );
+		if ( is_array( $cached ) && ( $cached['k'] ?? '' ) === $finger && ! empty( $cached['t'] ) ) {
+			return $cached['t'];
 		}
 		$r = wp_remote_get( self::API . '/authentication/token', array(
 			'timeout' => 15,
@@ -530,7 +533,7 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 			return new WP_Error( 'lu3g_b24_auth', 'Accesso a Beds24 non riuscito.' );
 		}
 		$ttl = max( 300, (int) ( $body['expiresIn'] ?? 86400 ) - 600 );
-		set_transient( self::TOKEN_CACHE, $body['token'], $ttl );
+		set_transient( self::TOKEN_CACHE, array( 't' => $body['token'], 'k' => $finger ), $ttl );
 		return $body['token'];
 	}
 

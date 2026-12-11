@@ -4,6 +4,7 @@
 - **Prezzi e soggiorno** nella scheda Calendario: si scelgono le notti (dal calendario o dai campi) e si scrivono prezzo a notte, notti minime e/o notti massime. I campi vuoti restano come sono. Le modifiche vanno nel calendario di Beds24 e da lì ad Airbnb e Booking.com, come se si scrivessero in Beds24.
 - Nel calendario ogni giorno mostra il prezzo a notte letto da Beds24; passando sopra un giorno si vedono anche notti minime e massime.
 - Ogni modifica finisce nel Registro con l'utente che l'ha fatta. Il modulo del sito usa subito i nuovi minimi.
+- Se in wp-config.php si sostituisce la chiave Beds24, il plugin usa subito la nuova (prima restava in uso il vecchio accesso fino a 24 ore).
 - Serve una chiave Beds24 con il permesso "Inventory: Read and Write": con una chiave di sola lettura il pannello lo dice chiaramente e non cambia niente.
 
 ## 0.7.0
