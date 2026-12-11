@@ -1,8 +1,9 @@
-/* LU3G Booking – calendario del pannello: scelta delle notti da bloccare (0.6.0) */
+/* LU3G Booking – calendario del pannello: scelta delle notti da bloccare (0.6.0) e per prezzi e soggiorno (0.8.0) */
 ( function () {
 	'use strict';
 	var cal = document.querySelector( '.lu3g-cal' );
 	var form = document.querySelector( '.lu3g-cal-form' );
+	var prices = document.querySelector( '.lu3g-cal-prices' ); // "Prezzi e soggiorno" (0.8.0): riceve le stesse date
 	if ( ! cal || ! form ) {
 		return;
 	}
@@ -37,6 +38,10 @@
 	function paint() {
 		var a = first.value;
 		var b = last.value;
+		if ( prices ) {
+			prices.querySelector( '[name="prima"]' ).value = a;
+			prices.querySelector( '[name="ultima"]' ).value = b;
+		}
 		days.forEach( function ( el ) {
 			var s = el.dataset.date;
 			var on = a && b && s >= a && s <= b;

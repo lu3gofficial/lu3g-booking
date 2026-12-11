@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+- **Prezzi e soggiorno** nella scheda Calendario: si scelgono le notti (dal calendario o dai campi) e si scrivono prezzo a notte, notti minime e/o notti massime. I campi vuoti restano come sono. Le modifiche vanno nel calendario di Beds24 e da lì ad Airbnb e Booking.com, come se si scrivessero in Beds24.
+- Nel calendario ogni giorno mostra il prezzo a notte letto da Beds24; passando sopra un giorno si vedono anche notti minime e massime.
+- Ogni modifica finisce nel Registro con l'utente che l'ha fatta. Il modulo del sito usa subito i nuovi minimi.
+- Serve una chiave Beds24 con il permesso "Inventory: Read and Write": con una chiave di sola lettura il pannello lo dice chiaramente e non cambia niente.
+
 ## 0.7.0
 - Modulo a passi, calendario: su schermi larghi (computer, tablet in orizzontale) si vedono due mesi affiancati; su telefono resta un mese. Le frecce e la tastiera scorrono di un mese alla volta.
 - Nuova impostazione **Aspetto → Font dei titoli**: il nome di un font già caricato dal sito (per esempio Cormorant Garamond). Lo usano titoli, nomi dei mesi, numero di ospiti e totale. Vuoto = stesso font del testo.

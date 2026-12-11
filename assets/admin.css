@@ -411,3 +411,8 @@
 	.lu3g-cal-list .button-small { min-height: 36px; line-height: 34px; padding: 0 14px; font-size: 13px; }
 	.lu3g-cal-summary { font-size: 14px; }
 }
+/* Prezzi e soggiorno (0.8.0) */
+.lu3g-cal-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; height: 46px; line-height: 1.1; }
+.lu3g-cal-day small { font-size: 10px; font-weight: 400; opacity: .75; }
+.lu3g-cal-dates--3 { grid-template-columns: repeat(3, 1fr); margin-top: 12px; }
+@media (max-width: 600px) { .lu3g-cal-dates--3 { grid-template-columns: 1fr 1fr; } }

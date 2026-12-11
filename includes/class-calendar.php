@@ -19,6 +19,7 @@ class LU3G_Booking_Calendar {
 	public static function init(): void {
 		add_action( 'admin_post_lu3g_booking_block', array( __CLASS__, 'handle_block' ) );
 		add_action( 'admin_post_lu3g_booking_unblock', array( __CLASS__, 'handle_unblock' ) );
+		add_action( 'admin_post_lu3g_booking_prices', array( __CLASS__, 'handle_prices' ) );
 	}
 
 	/** Alloggi pubblicati con l'ID della camera Beds24. */
@@ -88,6 +89,8 @@ class LU3G_Booking_Calendar {
 		delete_transient( LU3G_Booking_Channel_Beds24::AVAIL_PREFIX . $unit ); // il pannello legge sempre lo stato attuale
 		$closed = $channel->unavailable_nights( $unit, $from, $to );
 		$error  = is_wp_error( $bookings ) ? $bookings : ( is_wp_error( $closed ) ? $closed : null );
+		$rates  = $channel->room_calendar( $unit, $from, $to ); // prezzi e minimi: se non leggibili il calendario funziona lo stesso
+		$rates  = is_wp_error( $rates ) ? array() : $rates;
 		$nights = array(); // 'Y-m-d' => indice della prenotazione
 		if ( ! $error ) {
 			foreach ( $bookings as $i => $b ) {
@@ -133,8 +136,8 @@ class LU3G_Booking_Calendar {
 		<div class="lu3g-cols lu3g-cols--cal">
 			<div class="lu3g-card lu3g-cal" data-today="<?php echo esc_attr( $today ); ?>">
 				<?php
-				self::month( $from, $today, $bookings, $nights, $closed );
-				self::month( gmdate( 'Y-m-01', strtotime( $from . ' +1 month' ) ), $today, $bookings, $nights, $closed );
+				self::month( $from, $today, $bookings, $nights, $closed, $rates );
+				self::month( gmdate( 'Y-m-01', strtotime( $from . ' +1 month' ) ), $today, $bookings, $nights, $closed, $rates );
 				?>
 			</div>
 
@@ -153,6 +156,26 @@ class LU3G_Booking_Calendar {
 					<p class="lu3g-cal-summary" aria-live="polite"></p>
 					<label class="lu3g-cal-note"><span><?php esc_html_e( 'Motivo (facoltativo)', 'lu3g-booking' ); ?></span><input type="text" name="nota" maxlength="200" placeholder="<?php esc_attr_e( 'Es. manutenzione, uso del proprietario', 'lu3g-booking' ); ?>"></label>
 					<p><button class="button button-primary"><?php esc_html_e( 'Blocca le date', 'lu3g-booking' ); ?></button></p>
+				</form>
+
+				<form class="lu3g-card lu3g-cal-form lu3g-cal-prices" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="lu3g_booking_prices">
+					<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
+					<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
+					<?php wp_nonce_field( 'lu3g_booking_prices' ); ?>
+					<div class="lu3g-card__head"><h2><?php esc_html_e( 'Prezzi e soggiorno', 'lu3g-booking' ); ?></h2></div>
+					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Scegli le notti (anche dal calendario) e scrivi solo quello che vuoi cambiare: i campi vuoti restano come sono. Le modifiche vanno in Beds24 e da lì ad Airbnb e Booking.com.', 'lu3g-booking' ); ?></p>
+					<div class="lu3g-cal-dates">
+						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
+						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
+					</div>
+					<div class="lu3g-cal-dates lu3g-cal-dates--3">
+						<label><span><?php esc_html_e( 'Prezzo a notte (€)', 'lu3g-booking' ); ?></span><input type="number" name="prezzo" min="1" max="100000" step="0.01" inputmode="decimal" placeholder="<?php esc_attr_e( 'invariato', 'lu3g-booking' ); ?>"></label>
+						<label><span><?php esc_html_e( 'Notti minime', 'lu3g-booking' ); ?></span><input type="number" name="minimo" min="1" max="365" step="1" placeholder="<?php esc_attr_e( 'invariate', 'lu3g-booking' ); ?>"></label>
+						<label><span><?php esc_html_e( 'Notti massime', 'lu3g-booking' ); ?></span><input type="number" name="massimo" min="0" max="365" step="1" placeholder="<?php esc_attr_e( 'invariate', 'lu3g-booking' ); ?>"></label>
+					</div>
+					<p class="lu3g-help"><?php esc_html_e( 'Notti minime e massime valgono per gli arrivi in quei giorni. Notti massime 0 = nessun limite.', 'lu3g-booking' ); ?></p>
+					<p><button class="button button-primary"><?php esc_html_e( 'Salva prezzi e soggiorno', 'lu3g-booking' ); ?></button></p>
 				</form>
 
 				<div class="lu3g-card">
@@ -193,7 +216,7 @@ class LU3G_Booking_Calendar {
 		LU3G_Booking_Admin::close();
 	}
 
-	private static function month( string $first, string $today, array $bookings, array $nights, array $closed ): void {
+	private static function month( string $first, string $today, array $bookings, array $nights, array $closed, array $rates = array() ): void {
 		$last  = gmdate( 'Y-m-t', strtotime( $first ) );
 		$lead  = (int) gmdate( 'N', strtotime( $first ) ) - 1; // lunedì = 0
 		$label = wp_date( 'F Y', strtotime( $first . ' 12:00:00' ) );
@@ -221,6 +244,23 @@ class LU3G_Booking_Calendar {
 				$cls   = 'is-closed';
 				$title = __( 'Chiusa in Beds24 (disponibilità a zero)', 'lu3g-booking' );
 			}
+			$rate  = $rates[ $d ] ?? null;
+			$price = $rate && null !== $rate['price'] ? '<small>' . esc_html( number_format_i18n( $rate['price'], floor( $rate['price'] ) == $rate['price'] ? 0 : 2 ) ) . '</small>' : '';
+			if ( $rate ) {
+				$extra = array();
+				if ( null !== $rate['price'] ) {
+					$extra[] = LU3G_Booking_Pricing::format( (int) round( $rate['price'] * 100 ) ) . ' ' . __( 'a notte', 'lu3g-booking' );
+				}
+				if ( $rate['min'] > 1 ) {
+					$extra[] = sprintf( __( 'min %d notti', 'lu3g-booking' ), $rate['min'] );
+				}
+				if ( $rate['max'] > 0 ) {
+					$extra[] = sprintf( __( 'max %d notti', 'lu3g-booking' ), $rate['max'] );
+				}
+				if ( $extra ) {
+					$title .= ' · ' . implode( ', ', $extra );
+				}
+			}
 			if ( $d < $today ) {
 				$cls .= ' is-past';
 			}
@@ -228,13 +268,14 @@ class LU3G_Booking_Calendar {
 				$cls .= ' is-today';
 			}
 			printf(
-				'<button type="button" class="lu3g-cal-day %1$s" data-date="%2$s" data-ref="%3$s" title="%4$s"%5$s>%6$d</button>',
+				'<button type="button" class="lu3g-cal-day %1$s" data-date="%2$s" data-ref="%3$s" title="%4$s"%5$s><span>%6$d</span>%7$s</button>',
 				esc_attr( $cls ),
 				esc_attr( $d ),
 				esc_attr( $ref ),
 				esc_attr( wp_date( 'j F', strtotime( $d . ' 12:00:00' ) ) . ' – ' . $title ),
 				$d < $today ? ' disabled' : '',
-				(int) gmdate( 'j', strtotime( $d ) )
+				(int) gmdate( 'j', strtotime( $d ) ),
+				$price // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- già sanificato sopra
 			);
 		}
 		echo '</div></div>';
@@ -367,5 +408,90 @@ class LU3G_Booking_Calendar {
 		}
 		LU3G_Booking_Log::add( 'Date sbloccate dal calendario' . $who . ': ' . get_the_title( $unit ) . ', Beds24 #' . $ref . '.' );
 		self::done( 'ok', __( 'Date sbloccate: sono di nuovo prenotabili nel sito, in Beds24 e sui portali.', 'lu3g-booking' ), $unit, $month );
+	}
+
+	/** "Prezzi e soggiorno": scrive prezzo per notte e notti minime/massime nel calendario Beds24. */
+	public static function handle_prices(): void {
+		if ( ! current_user_can( LU3G_Booking_Admin::CAP ) ) {
+			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
+		}
+		check_admin_referer( 'lu3g_booking_prices' );
+		$unit  = absint( $_POST['alloggio'] ?? 0 );
+		$month = sanitize_text_field( wp_unslash( $_POST['mese'] ?? '' ) );
+		$first = sanitize_text_field( wp_unslash( $_POST['prima'] ?? '' ) );
+		$last  = sanitize_text_field( wp_unslash( $_POST['ultima'] ?? '' ) );
+		$today = wp_date( 'Y-m-d' );
+
+		$channel = self::channel();
+		if ( ! $channel || ! isset( self::units()[ $unit ] ) ) {
+			self::done( 'error', __( 'Alloggio non valido o Beds24 non attivo.', 'lu3g-booking' ), $unit, $month );
+		}
+		if ( ! self::is_date( $first ) || ! self::is_date( $last ) || $last < $first ) {
+			self::done( 'error', __( 'Date non valide: l\'ultima notte deve essere uguale o successiva alla prima.', 'lu3g-booking' ), $unit, $month );
+		}
+		if ( $first < $today ) {
+			self::done( 'error', __( 'Non si possono cambiare date passate.', 'lu3g-booking' ), $unit, $month );
+		}
+		$nights = LU3G_Booking_Pricing::nights( $first, self::next_day( $last ) );
+		if ( $nights > self::MAX_NIGHTS ) {
+			self::done( 'error', sprintf( __( 'Al massimo %d notti per volta.', 'lu3g-booking' ), self::MAX_NIGHTS ), $unit, $month );
+		}
+
+		$fields = array();
+		$raw    = array(
+			'price' => trim( str_replace( ',', '.', (string) wp_unslash( $_POST['prezzo'] ?? '' ) ) ),
+			'min'   => trim( (string) wp_unslash( $_POST['minimo'] ?? '' ) ),
+			'max'   => trim( (string) wp_unslash( $_POST['massimo'] ?? '' ) ),
+		);
+		if ( '' !== $raw['price'] ) {
+			if ( ! is_numeric( $raw['price'] ) || (float) $raw['price'] < 1 || (float) $raw['price'] > 100000 ) {
+				self::done( 'error', __( 'Prezzo non valido: scrivi un importo in euro, per esempio 120 o 135,50.', 'lu3g-booking' ), $unit, $month );
+			}
+			$fields['price'] = round( (float) $raw['price'], 2 );
+		}
+		if ( '' !== $raw['min'] ) {
+			if ( ! ctype_digit( $raw['min'] ) || (int) $raw['min'] < 1 || (int) $raw['min'] > 365 ) {
+				self::done( 'error', __( 'Notti minime non valide: un numero da 1 a 365.', 'lu3g-booking' ), $unit, $month );
+			}
+			$fields['min'] = (int) $raw['min'];
+		}
+		if ( '' !== $raw['max'] ) {
+			if ( ! ctype_digit( $raw['max'] ) || (int) $raw['max'] > 365 ) {
+				self::done( 'error', __( 'Notti massime non valide: un numero da 0 (nessun limite) a 365.', 'lu3g-booking' ), $unit, $month );
+			}
+			$fields['max'] = (int) $raw['max'];
+		}
+		if ( ! $fields ) {
+			self::done( 'error', __( 'Scrivi almeno il prezzo, le notti minime o le notti massime.', 'lu3g-booking' ), $unit, $month );
+		}
+		if ( isset( $fields['min'], $fields['max'] ) && $fields['max'] > 0 && $fields['max'] < $fields['min'] ) {
+			self::done( 'error', __( 'Le notti massime non possono essere meno delle minime.', 'lu3g-booking' ), $unit, $month );
+		}
+
+		$res   = $channel->set_room_calendar( $unit, $first, $last, $fields );
+		$user  = wp_get_current_user();
+		$who   = $user && $user->exists() ? ' da ' . $user->user_login : '';
+		$parts = array();
+		if ( isset( $fields['price'] ) ) {
+			$parts[] = LU3G_Booking_Pricing::format( (int) round( $fields['price'] * 100 ) ) . ' a notte';
+		}
+		if ( isset( $fields['min'] ) ) {
+			$parts[] = 'minimo ' . $fields['min'] . ' notti';
+		}
+		if ( isset( $fields['max'] ) ) {
+			$parts[] = $fields['max'] ? 'massimo ' . $fields['max'] . ' notti' : 'nessun massimo';
+		}
+		$what = get_the_title( $unit ) . ', notti dal ' . $first . ' al ' . $last . ': ' . implode( ', ', $parts );
+		if ( is_wp_error( $res ) ) {
+			LU3G_Booking_Log::error( 'Prezzi e soggiorno non salvati (' . $what . '): ' . $res->get_error_message() );
+			self::done( 'error', $res->get_error_message(), $unit, $month );
+		}
+		LU3G_Booking_Log::add( 'Prezzi e soggiorno cambiati dal calendario' . $who . ': ' . $what . '.' );
+		self::done(
+			'ok',
+			sprintf( _n( 'Salvato per %1$d notte: %2$s. Beds24 lo invia ai portali collegati entro qualche minuto.', 'Salvato per %1$d notti: %2$s. Beds24 lo invia ai portali collegati entro qualche minuto.', $nights, 'lu3g-booking' ), $nights, implode( ', ', $parts ) ),
+			$unit,
+			gmdate( 'Y-m', strtotime( $first ) )
+		);
 	}
 }

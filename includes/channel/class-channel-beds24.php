@@ -388,6 +388,91 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 		return true;
 	}
 
+	/* ---------- Prezzi e soggiorno (calendario Beds24) ---------- */
+
+	/**
+	 * Prezzo per notte e notti minime/massime giorno per giorno, dal calendario della camera in Beds24.
+	 * @return array|WP_Error  [ 'Y-m-d' => [ 'price' => float|null, 'min' => int, 'max' => int ] ]
+	 */
+	public function room_calendar( int $dimora_id, string $from, string $to ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		$res = $this->request( 'GET', '/inventory/rooms/calendar', array(
+			'roomId'         => $room,
+			'startDate'      => $from,
+			'endDate'        => $to,
+			'includePrices'  => 'true',
+			'includeMinStay' => 'true',
+			'includeMaxStay' => 'true',
+		) );
+		if ( is_wp_error( $res ) ) {
+			return $res;
+		}
+		// Risposta attesa: { data: [ { roomId, calendar: [ { from, to, price1, minStay, maxStay } ] } ] }
+		$out = array();
+		foreach ( (array) ( $res['data'] ?? array() ) as $row ) {
+			if ( (string) ( $row['roomId'] ?? '' ) !== (string) $room ) {
+				continue;
+			}
+			foreach ( (array) ( $row['calendar'] ?? array() ) as $range ) {
+				if ( empty( $range['from'] ) ) {
+					continue;
+				}
+				$val  = array(
+					'price' => isset( $range['price1'] ) && (float) $range['price1'] > 0 ? (float) $range['price1'] : null,
+					'min'   => (int) ( $range['minStay'] ?? 0 ),
+					'max'   => (int) ( $range['maxStay'] ?? 0 ),
+				);
+				$last = min( $to, (string) ( $range['to'] ?? $range['from'] ) );
+				for ( $d = max( $from, (string) $range['from'] ), $i = 0; $d <= $last && $i < 800; $d = gmdate( 'Y-m-d', strtotime( $d . ' +1 day' ) ), $i++ ) {
+					$out[ $d ] = $val;
+				}
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Scrive nel calendario Beds24 prezzo per notte e/o notti minime e massime per le notti da $first a $last (incluse).
+	 * Beds24 le invia poi ai portali collegati (Airbnb, Booking.com) come se si scrivessero dal suo calendario.
+	 * Le chiavi assenti in $fields restano come sono.
+	 * @param array $fields  [ 'price' => float, 'min' => int, 'max' => int ] (tutte facoltative)
+	 * @return true|WP_Error
+	 */
+	public function set_room_calendar( int $dimora_id, string $first, string $last, array $fields ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		$range = array( 'from' => $first, 'to' => $last );
+		if ( isset( $fields['price'] ) ) {
+			$range['price1'] = round( (float) $fields['price'], 2 );
+		}
+		if ( isset( $fields['min'] ) ) {
+			$range['minStay'] = (int) $fields['min'];
+		}
+		if ( isset( $fields['max'] ) ) {
+			$range['maxStay'] = (int) $fields['max'];
+		}
+		if ( count( $range ) < 3 ) {
+			return new WP_Error( 'lu3g_b24_cal', 'Niente da salvare.' );
+		}
+		$res = $this->request( 'POST', '/inventory/rooms/calendar', array(), array( array(
+			'roomId'   => (int) $room,
+			'calendar' => array( $range ),
+		) ) );
+		self::flush_cache( $dimora_id );
+		if ( is_wp_error( $res ) ) {
+			if ( preg_match( '/HTTP (401|403)/', $res->get_error_message() ) ) {
+				return new WP_Error( 'lu3g_b24_scope', 'Beds24 ha rifiutato la modifica: la chiave collegata al sito non ha il permesso di scrivere prezzi e disponibilità (serve "Inventory: Read and Write").' );
+			}
+			return $res;
+		}
+		return $this->is_success( $res ) ? true : new WP_Error( 'lu3g_b24_cal', 'Beds24 non ha accettato la modifica di prezzi e soggiorno.' );
+	}
+
 	/* ---------- Utilità ---------- */
 
 	private function room_id( int $dimora_id ) {
