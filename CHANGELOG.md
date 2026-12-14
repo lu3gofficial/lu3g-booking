@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2
+- **Email impaginate**: conferma all'ospite e avviso al gestore con intestazione col nome del sito, riepilogo in tabella (soggiorno, ospite, pagamento) e versione di solo testo per i programmi di posta che non mostrano l'HTML.
+  - Ospite: alloggio, arrivo e partenza con il giorno della settimana, notti, ospiti, totale, pagato, eventuale saldo e nota sulla tassa di soggiorno. Rispondendo, la risposta va all'email del gestore.
+  - Gestore: dati dell'ospite, numero Beds24, messaggio dell'ospite e pulsante "Apri la prenotazione". Rispondendo, la risposta va all'ospite.
+- **Reinvia conferma all'ospite** nella scheda delle prenotazioni pagate. Il reinvio finisce nella cronologia.
+- **Annulla e rimborsa**: nella finestra di annullamento di una prenotazione pagata c'è la casella "Rimborsa anche … all'ospite" (Stripe o PayPal, importo intero). Senza la spunta resta come prima: date liberate e rimborso a mano. Se il rimborso non riesce, le date restano liberate e il pannello lo dice.
+
 ## 0.8.1
 - Le email del plugin (conferma all'ospite, rimborso, avvisi al gestore) arrivano con il nome del sito come mittente, per esempio "I Pomi", invece di "WordPress". Se un plugin SMTP imposta già un nome, resta quello.
 

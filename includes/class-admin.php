@@ -18,6 +18,7 @@ class LU3G_Booking_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		add_action( 'admin_post_lu3g_booking_cancel', array( __CLASS__, 'handle_cancel' ) );
+		add_action( 'admin_post_lu3g_booking_resend', array( __CLASS__, 'handle_resend' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( LU3G_BOOKING_FILE ), array( __CLASS__, 'action_links' ) );
 		add_filter( 'submenu_file', array( __CLASS__, 'submenu_file' ) );
 		add_filter( 'parent_file', array( __CLASS__, 'parent_file' ) );
@@ -357,9 +358,17 @@ class LU3G_Booking_Admin {
 		$done = sanitize_key( wp_unslash( $_GET['lu3g_annullata'] ?? '' ) );
 		if ( 'ok' === $done ) {
 			echo '<div class="notice notice-success"><p>' . esc_html__( 'Prenotazione annullata: date liberate sul sito e su Beds24.', 'lu3g-booking' ) . '</p></div>';
+		} elseif ( 'rimborso' === $done ) {
+			echo '<div class="notice notice-success"><p>' . esc_html( sprintf( __( 'Prenotazione annullata e %s rimborsati: date liberate sul sito e su Beds24. L\'ospite vede il rimborso sul conto in qualche giorno.', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ) ) ) . '</p></div>';
 		} elseif ( 'err' === $done ) {
 			$msg = (string) get_transient( 'lu3g_booking_cancel_msg_' . get_current_user_id() );
 			echo '<div class="notice notice-warning"><p>' . esc_html( $msg ?: __( 'Annullamento non riuscito.', 'lu3g-booking' ) ) . '</p></div>';
+		}
+		$sent = sanitize_key( wp_unslash( $_GET['lu3g_reinviata'] ?? '' ) );
+		if ( 'ok' === $sent ) {
+			echo '<div class="notice notice-success"><p>' . esc_html( sprintf( __( 'Conferma reinviata a %s.', 'lu3g-booking' ), $b['email'] ) ) . '</p></div>';
+		} elseif ( 'err' === $sent ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'Il sito non è riuscito a inviare l\'email. Controlla l\'invio della posta (plugin SMTP) e riprova.', 'lu3g-booking' ) . '</p></div>';
 		}
 		?>
 		<div class="lu3g-detail-head">
@@ -426,18 +435,32 @@ class LU3G_Booking_Admin {
 			</ol>
 		</section>
 
+		<?php if ( in_array( $b['status'], array( 'pagata', 'confermata' ), true ) && (int) $b['amount_paid'] > 0 ) : ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-resend">
+				<input type="hidden" name="action" value="lu3g_booking_resend">
+				<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
+				<?php wp_nonce_field( 'lu3g_booking_resend_' . (int) $b['id'] ); ?>
+				<button type="submit" class="button"><?php esc_html_e( 'Reinvia conferma all\'ospite', 'lu3g-booking' ); ?></button>
+				<span class="lu3g-help"><?php echo esc_html( sprintf( __( 'Rimanda a %s l\'email con il riepilogo della prenotazione.', 'lu3g-booking' ), $b['email'] ) ); ?></span>
+			</form>
+		<?php endif; ?>
+
 		<?php if ( in_array( $b['status'], LU3G_Booking_Bookings::ACTIVE, true ) ) : ?>
-			<?php $paid = (int) $b['amount_paid'] > 0; ?>
+			<?php $paid = (int) $b['amount_paid'] > 0 && $b['payment_ref']; ?>
 			<div class="lu3g-cancel">
 				<button type="button" class="button button-secondary lu3g-cancel__btn" onclick="document.getElementById('lu3g-cancel-dialog').showModal()"><?php esc_html_e( 'Annulla prenotazione', 'lu3g-booking' ); ?></button>
-				<span class="lu3g-help"><?php echo esc_html( $paid ? __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico). Il rimborso va fatto a mano da Stripe o PayPal.', 'lu3g-booking' ) : __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico).', 'lu3g-booking' ) ); ?></span>
+				<span class="lu3g-help"><?php echo esc_html( $paid ? __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico). Puoi rimborsare anche il pagamento.', 'lu3g-booking' ) : __( 'Libera le date sul sito e su Beds24 (la prenotazione resta nello storico).', 'lu3g-booking' ) ); ?></span>
 			</div>
 			<dialog id="lu3g-cancel-dialog" class="lu3g-modal" aria-labelledby="lu3g-cancel-title" onclick="if(event.target===this)this.close()">
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-modal__box">
 					<h2 id="lu3g-cancel-title" class="lu3g-modal__title"><?php echo esc_html( sprintf( __( 'Annullare la prenotazione #%d?', 'lu3g-booking' ), (int) $b['id'] ) ); ?></h2>
 					<p class="lu3g-modal__text"><?php echo esc_html( sprintf( __( '%1$s, %2$s. Le date tornano libere sul sito e su Beds24; la prenotazione resta nello storico.', 'lu3g-booking' ), trim( $b['first_name'] . ' ' . $b['last_name'] ), self::range_label( $b ) ) ); ?></p>
 					<?php if ( $paid ) : ?>
-						<p class="lu3g-modal__warn"><?php echo esc_html( sprintf( __( 'Il rimborso di %s non parte da solo: va fatto da Stripe o PayPal.', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ) ) ); ?></p>
+						<label class="lu3g-modal__check">
+							<input type="checkbox" name="rimborso" value="1" checked>
+							<span><?php echo esc_html( sprintf( __( 'Rimborsa anche %1$s all\'ospite con %2$s', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ), 'paypal' === $b['provider'] ? 'PayPal' : 'Stripe' ) ); ?></span>
+						</label>
+						<p class="lu3g-modal__warn"><?php esc_html_e( 'Il rimborso non si può annullare. Senza la spunta il pagamento resta incassato e lo rimborsi tu, se serve, da Stripe o PayPal.', 'lu3g-booking' ); ?></p>
 					<?php endif; ?>
 					<input type="hidden" name="action" value="lu3g_booking_cancel">
 					<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
@@ -462,12 +485,33 @@ class LU3G_Booking_Admin {
 			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
 		}
 		check_admin_referer( 'lu3g_booking_cancel_' . $id );
-		$res  = LU3G_Booking_Bookings::cancel_by_admin( $id );
-		$back = self::url( '-list', array( 'id' => $id, 'lu3g_annullata' => is_wp_error( $res ) ? 'err' : 'ok' ) );
+		$refund = ! empty( $_POST['rimborso'] );
+		$res    = LU3G_Booking_Bookings::cancel_by_admin( $id, $refund );
+		$back   = self::url( '-list', array( 'id' => $id, 'lu3g_annullata' => is_wp_error( $res ) ? 'err' : ( $refund ? 'rimborso' : 'ok' ) ) );
 		if ( is_wp_error( $res ) ) {
 			set_transient( 'lu3g_booking_cancel_msg_' . get_current_user_id(), $res->get_error_message(), MINUTE_IN_SECONDS );
 		}
 		wp_safe_redirect( $back );
+		exit;
+	}
+
+	/** Pulsante "Reinvia conferma all'ospite" della scheda. */
+	public static function handle_resend(): void {
+		$id = absint( $_POST['id'] ?? 0 );
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
+		}
+		check_admin_referer( 'lu3g_booking_resend_' . $id );
+		$b  = LU3G_Booking_Bookings::get( $id );
+		$ok = $b && in_array( $b['status'], array( 'pagata', 'confermata' ), true ) && (int) $b['amount_paid'] > 0
+			&& LU3G_Booking_Emails::guest_confirmation( $b );
+		if ( $b ) {
+			$user = wp_get_current_user();
+			$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+			$ok ? LU3G_Booking_Log::add( 'Conferma reinviata a ' . $b['email'] . $who . '.', $id )
+				: LU3G_Booking_Log::error( 'Reinvio della conferma a ' . $b['email'] . ' non riuscito.', $id );
+		}
+		wp_safe_redirect( self::url( '-list', array( 'id' => $id, 'lu3g_reinviata' => $ok ? 'ok' : 'err' ) ) );
 		exit;
 	}
 

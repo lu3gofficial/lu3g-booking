@@ -196,6 +196,10 @@
 .lu3g-nav__item:hover { border-color: currentColor; color: inherit; }
 .lu3g-nav__item:focus-visible { outline: 2px solid var(--l-accent); outline-offset: 2px; box-shadow: none; }
 .lu3g-nav__item.is-active { background: #111; border-color: #111; color: #fff; }
+.lu3g-resend { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0 0; }
+.lu3g-resend .lu3g-help { margin: 0; }
+.lu3g-modal__check { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 10px; font-weight: 600; cursor: pointer; }
+.lu3g-modal__check input { margin-top: 2px; }
 .lu3g-cancel { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0 0; }
 .lu3g-cancel .lu3g-help { margin: 0; }
 .lu3g-cancel__btn.button { color: #b32d2e; border-color: #b32d2e; }
@@ -365,6 +369,8 @@
 	.lu3g-timeline li { grid-template-columns: 1fr; gap: 0; padding: 8px 0; font-size: 14px; }
 	.lu3g-timeline time { font-size: 12px; }
 	.lu3g-cancel { display: grid; gap: 8px; }
+	.lu3g-resend { display: grid; gap: 8px; }
+	.lu3g-resend .button { width: 100%; text-align: center; }
 	.lu3g-cancel__btn.button { width: 100%; text-align: center; }
 	.lu3g-modal__box { padding: 20px; }
 	.lu3g-modal__actions { flex-direction: column-reverse; }

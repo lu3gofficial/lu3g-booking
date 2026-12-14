@@ -358,10 +358,10 @@ class LU3G_Booking_Bookings {
 
 	/**
 	 * Annullamento dal pannello: libera le date nel sito e le cancella in Beds24 (stato "cancellata", resta lo storico).
-	 * Il rimborso NON parte da qui: si fa a mano da Stripe o PayPal.
+	 * Con $refund rimborsa anche l'intero importo pagato (Stripe o PayPal); altrimenti il rimborso si fa a mano.
 	 * @return true|WP_Error
 	 */
-	public static function cancel_by_admin( int $id ) {
+	public static function cancel_by_admin( int $id, bool $refund = false ) {
 		if ( ! self::mutex( $id ) ) {
 			return new WP_Error( 'lu3g_busy', __( 'La prenotazione è in elaborazione, riprova tra qualche secondo.', 'lu3g-booking' ) );
 		}
@@ -384,9 +384,29 @@ class LU3G_Booking_Bookings {
 			self::unlock_nights( $id );
 			self::update( $id, array( 'status' => 'annullata' ) );
 			$user = wp_get_current_user();
-			$paid = (int) $booking['amount_paid'] > 0 ? ' Pagamento da rimborsare a mano.' : '';
-			LU3G_Booking_Log::add( 'Annullata dal pannello' . ( $user && $user->exists() ? ' da ' . $user->user_login : '' ) . ': date liberate.' . $paid, $id );
-			return '' === $channel_note ? true : new WP_Error( 'lu3g_b24_cancel', trim( __( 'Date liberate nel sito.', 'lu3g-booking' ) . $channel_note ) );
+			$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+			$paid = (int) $booking['amount_paid'] > 0 && $booking['payment_ref'];
+
+			$refund_note = '';
+			if ( $paid && $refund ) {
+				$amount = LU3G_Booking_Pricing::format( (int) $booking['amount_paid'] );
+				$res    = 'paypal' === $booking['provider']
+					? LU3G_Booking_PayPal::refund( (string) $booking['payment_ref'] )
+					: LU3G_Booking_Stripe::refund( (string) $booking['payment_ref'] );
+				if ( is_wp_error( $res ) ) {
+					LU3G_Booking_Log::error( 'Annullata dal pannello' . $who . ': date liberate, ma rimborso di ' . $amount . ' non riuscito: ' . $res->get_error_message(), $id );
+					$refund_note = ' ' . sprintf( __( 'Il rimborso di %1$s non è riuscito (%2$s): fallo a mano da Stripe o PayPal.', 'lu3g-booking' ), $amount, $res->get_error_message() );
+				} else {
+					LU3G_Booking_Log::add( 'Annullata dal pannello' . $who . ': date liberate e ' . $amount . ' rimborsati.', $id );
+				}
+			} else {
+				LU3G_Booking_Log::add( 'Annullata dal pannello' . $who . ': date liberate.' . ( $paid ? ' Pagamento da rimborsare a mano.' : '' ), $id );
+			}
+
+			if ( '' === $channel_note && '' === $refund_note ) {
+				return true;
+			}
+			return new WP_Error( 'lu3g_cancel_partial', trim( __( 'Prenotazione annullata e date liberate nel sito.', 'lu3g-booking' ) . $channel_note . $refund_note ) );
 		} finally {
 			self::mutex_release( $id );
 		}
