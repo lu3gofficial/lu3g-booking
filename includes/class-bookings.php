@@ -395,9 +395,12 @@ class LU3G_Booking_Bookings {
 					: LU3G_Booking_Stripe::refund( (string) $booking['payment_ref'] );
 				if ( is_wp_error( $res ) ) {
 					LU3G_Booking_Log::error( 'Annullata dal pannello' . $who . ': date liberate, ma rimborso di ' . $amount . ' non riuscito: ' . $res->get_error_message(), $id );
+					LU3G_Booking_Emails::manager_alert( array_merge( $booking, array( 'status' => 'annullata' ) ), 'Prenotazione annullata dal pannello, ma il rimborso di ' . $amount . ' NON è riuscito: ' . $res->get_error_message() . '. Rimborsa a mano da Stripe o PayPal.' );
 					$refund_note = ' ' . sprintf( __( 'Il rimborso di %1$s non è riuscito (%2$s): fallo a mano da Stripe o PayPal.', 'lu3g-booking' ), $amount, $res->get_error_message() );
 				} else {
 					LU3G_Booking_Log::add( 'Annullata dal pannello' . $who . ': date liberate e ' . $amount . ' rimborsati.', $id );
+					LU3G_Booking_Emails::refunded_by_admin( array_merge( $booking, array( 'status' => 'annullata' ) ) );
+					LU3G_Booking_Log::add( 'Email di rimborso inviata a ' . $booking['email'] . ' e al gestore.', $id );
 				}
 			} else {
 				LU3G_Booking_Log::add( 'Annullata dal pannello' . $who . ': date liberate.' . ( $paid ? ' Pagamento da rimborsare a mano.' : '' ), $id );

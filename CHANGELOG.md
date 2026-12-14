@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+- Quando si annulla con rimborso dal pannello partono due email automatiche: all'ospite ("Prenotazione annullata e rimborsata", con date, importo, metodo e tempi del rimborso) e al gestore ("Rimborso effettuato", con il riepilogo completo e il pulsante per aprire la prenotazione). Entrambe finiscono nella cronologia.
+- Se il rimborso non riesce, il gestore riceve un avviso via email per farlo a mano.
+
 ## 0.8.2
 - **Email impaginate**: conferma all'ospite e avviso al gestore con intestazione col nome del sito, riepilogo in tabella (soggiorno, ospite, pagamento) e versione di solo testo per i programmi di posta che non mostrano l'HTML.
   - Ospite: alloggio, arrivo e partenza con il giorno della settimana, notti, ospiti, totale, pagato, eventuale saldo e nota sulla tassa di soggiorno. Rispondendo, la risposta va all'email del gestore.

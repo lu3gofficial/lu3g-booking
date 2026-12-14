@@ -460,7 +460,7 @@ class LU3G_Booking_Admin {
 							<input type="checkbox" name="rimborso" value="1" checked>
 							<span><?php echo esc_html( sprintf( __( 'Rimborsa anche %1$s all\'ospite con %2$s', 'lu3g-booking' ), LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ), 'paypal' === $b['provider'] ? 'PayPal' : 'Stripe' ) ); ?></span>
 						</label>
-						<p class="lu3g-modal__warn"><?php esc_html_e( 'Il rimborso non si può annullare. Senza la spunta il pagamento resta incassato e lo rimborsi tu, se serve, da Stripe o PayPal.', 'lu3g-booking' ); ?></p>
+						<p class="lu3g-modal__warn"><?php esc_html_e( 'Il rimborso non si può annullare. Ospite e gestore ricevono un\'email di conferma del rimborso. Senza la spunta il pagamento resta incassato e lo rimborsi tu, se serve, da Stripe o PayPal.', 'lu3g-booking' ); ?></p>
 					<?php endif; ?>
 					<input type="hidden" name="action" value="lu3g_booking_cancel">
 					<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">

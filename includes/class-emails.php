@@ -89,6 +89,43 @@ class LU3G_Booking_Emails {
 		);
 	}
 
+	/** Annullata dal pannello con rimborso: avviso all'ospite e al gestore. */
+	public static function refunded_by_admin( array $b ): void {
+		$unit    = self::unit( $b );
+		$amount  = LU3G_Booking_Pricing::format( (int) $b['amount_paid'] );
+		$method  = 'paypal' === $b['provider'] ? 'PayPal' : 'carta';
+		$manager = (string) LU3G_Booking_Settings::get( 'manager_email' );
+		self::send(
+			$b['email'],
+			sprintf( 'Prenotazione annullata e rimborsata – %s', $unit ),
+			self::layout( 'Prenotazione annullata', sprintf( 'Prenotazione n. %d', (int) $b['id'] ), array(
+				array( 'p', sprintf( 'Gentile %s,', $b['first_name'] ) ),
+				array( 'p', sprintf( 'la tua prenotazione a %s è stata annullata e ti abbiamo rimborsato l\'intero importo pagato.', $unit ) ),
+				array( 'table', 'Prenotazione annullata', array(
+					'Alloggio' => $unit,
+					'Arrivo'   => self::date( $b['arrival'] ),
+					'Partenza' => self::date( $b['departure'] ),
+				) ),
+				array( 'table', 'Rimborso', array(
+					'Importo rimborsato' => $amount,
+					'Metodo'             => 'paypal' === $b['provider'] ? 'PayPal' : 'Carta (Stripe)',
+				) ),
+				array( 'small', 'paypal' === $b['provider']
+					? 'Il rimborso compare sul tuo conto PayPal di solito entro pochi giorni.'
+					: sprintf( 'Il rimborso torna sulla %s usata per il pagamento, di solito entro 5–10 giorni lavorativi, a seconda della banca.', $method ) ),
+				array( 'p', 'Per qualsiasi domanda puoi rispondere a questa email.' ),
+				array( 'p', LU3G_Booking_Settings::brand() ),
+			) ),
+			$manager ? array( 'Reply-To: ' . LU3G_Booking_Settings::brand() . ' <' . $manager . '>' ) : array()
+		);
+		self::to_manager(
+			sprintf( 'Rimborso effettuato – %s', $unit ),
+			'Rimborso effettuato',
+			sprintf( 'La prenotazione di %s è stata annullata dal pannello e %s sono stati rimborsati. Le date sono di nuovo libere. L\'ospite ha ricevuto un\'email di conferma del rimborso.', self::guest_name( $b ), $amount ),
+			$b
+		);
+	}
+
 	/* ---------- Gestore ---------- */
 
 	public static function manager_alert( array $b, string $message ): void {
