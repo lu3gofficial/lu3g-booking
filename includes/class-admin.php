@@ -129,11 +129,17 @@ class LU3G_Booking_Admin {
 		wp_enqueue_style( 'wp-color-picker' );
 		wp_enqueue_script( 'wp-color-picker' );
 		wp_add_inline_script( 'wp-color-picker', 'jQuery(function($){$(".lu3g-color").wpColorPicker();});' );
-		if ( false !== strpos( $hook, self::SLUG . '-calendar' ) ) {
-			wp_enqueue_script( 'lu3g-booking-calendar', LU3G_BOOKING_URL . 'assets/admin-calendar.js', array(), LU3G_BOOKING_VERSION, true );
+		$calendar = false !== strpos( $hook, self::SLUG . '-calendar' );
+		$new      = false !== strpos( $hook, self::SLUG . '-list' ) && isset( $_GET['nuova'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
+		if ( $calendar || $new ) {
+			// selettore di date nello stile del pannello al posto di quello del browser (0.10.2)
+			wp_enqueue_script( 'lu3g-booking-datepicker', LU3G_BOOKING_URL . 'assets/datepicker.js', array(), LU3G_BOOKING_VERSION, true );
 		}
-		if ( false !== strpos( $hook, self::SLUG . '-list' ) && isset( $_GET['nuova'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
-			wp_enqueue_script( 'lu3g-booking-new', LU3G_BOOKING_URL . 'assets/admin-new.js', array(), LU3G_BOOKING_VERSION, true );
+		if ( $calendar ) {
+			wp_enqueue_script( 'lu3g-booking-calendar', LU3G_BOOKING_URL . 'assets/admin-calendar.js', array( 'lu3g-booking-datepicker' ), LU3G_BOOKING_VERSION, true );
+		}
+		if ( $new ) {
+			wp_enqueue_script( 'lu3g-booking-new', LU3G_BOOKING_URL . 'assets/admin-new.js', array( 'lu3g-booking-datepicker' ), LU3G_BOOKING_VERSION, true );
 		}
 	}
 
@@ -627,7 +633,7 @@ class LU3G_Booking_Admin {
 			echo '<div class="notice notice-warning"><p>' . esc_html( (string) $prev['msg'] ) . '</p></div>';
 		}
 		?>
-		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-new" data-rest="<?php echo esc_url( rest_url( LU3G_Booking_REST::NS . '/gestione/preventivo' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>">
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-new" data-rest="<?php echo esc_url( rest_url( LU3G_Booking_REST::NS . '/gestione/preventivo' ) ); ?>" data-avail="<?php echo esc_url( rest_url( LU3G_Booking_REST::NS . '/disponibilita' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>">
 			<input type="hidden" name="action" value="lu3g_booking_new">
 			<?php wp_nonce_field( 'lu3g_booking_new' ); ?>
 			<?php self::form_context(); ?>
@@ -642,8 +648,8 @@ class LU3G_Booking_Admin {
 							<?php endforeach; ?>
 						</select>
 					</label>
-					<label><span><?php esc_html_e( 'Arrivo', 'lu3g-booking' ); ?></span><input type="date" name="arrivo" value="<?php echo esc_attr( $val( 'arrivo' ) ); ?>" min="<?php echo esc_attr( wp_date( 'Y-m-d', time() - DAY_IN_SECONDS * 30 ) ); ?>" required></label>
-					<label><span><?php esc_html_e( 'Partenza', 'lu3g-booking' ); ?></span><input type="date" name="partenza" value="<?php echo esc_attr( $val( 'partenza' ) ); ?>" min="<?php echo esc_attr( $today ); ?>" required></label>
+					<label><span><?php esc_html_e( 'Arrivo', 'lu3g-booking' ); ?></span><input type="date" name="arrivo" data-dp="start" data-dp-pair="partenza" value="<?php echo esc_attr( $val( 'arrivo' ) ); ?>" min="<?php echo esc_attr( wp_date( 'Y-m-d', time() - DAY_IN_SECONDS * 30 ) ); ?>" required></label>
+					<label><span><?php esc_html_e( 'Partenza', 'lu3g-booking' ); ?></span><input type="date" name="partenza" data-dp="end" data-dp-pair="arrivo" value="<?php echo esc_attr( $val( 'partenza' ) ); ?>" min="<?php echo esc_attr( $today ); ?>" required></label>
 					<label><span><?php esc_html_e( 'Ospiti', 'lu3g-booking' ); ?></span><input type="number" name="ospiti" min="1" max="30" step="1" inputmode="numeric" value="<?php echo esc_attr( $val( 'ospiti', '2' ) ); ?>" required></label>
 				</div>
 				<p class="lu3g-new__check" aria-live="polite"></p>

@@ -203,6 +203,9 @@ class LU3G_Booking_Dashboard {
 <nav class="lu3g-dash__bottom" aria-label="<?php esc_attr_e( 'Sezioni', 'lu3g-booking' ); ?>">
 	<?php self::tabs( $view, true ); ?>
 </nav>
+<?php if ( 'calendario' === $view || ( 'prenotazioni' === $view && isset( $_GET['nuova'] ) ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura ?>
+<script src="<?php echo esc_url( LU3G_BOOKING_URL . 'assets/datepicker.js?ver=' . $ver ); ?>"></script>
+<?php endif; ?>
 <?php if ( 'calendario' === $view ) : ?>
 <script src="<?php echo esc_url( LU3G_BOOKING_URL . 'assets/admin-calendar.js?ver=' . $ver ); ?>"></script>
 <?php endif; ?>

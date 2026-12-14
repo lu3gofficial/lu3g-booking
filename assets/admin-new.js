@@ -77,6 +77,42 @@
 			} );
 	}
 
+	// notti già occupate dell'alloggio, segnate nel calendario delle date (0.10.2)
+	var busySeq = 0;
+	function loadBusy() {
+		if ( ! form.dataset.avail || ! unit.value ) {
+			return;
+		}
+		var mine = ++busySeq;
+		var from = new Date();
+		from.setDate( from.getDate() - 30 );
+		var to = new Date();
+		to.setDate( to.getDate() + 365 );
+		var url = new URL( form.dataset.avail, window.location.href );
+		url.searchParams.set( 'dimora', unit.value );
+		url.searchParams.set( 'da', from.toISOString().slice( 0, 10 ) );
+		url.searchParams.set( 'a', to.toISOString().slice( 0, 10 ) );
+		fetch( url.toString(), { credentials: 'same-origin' } )
+			.then( function ( r ) {
+				return r.json();
+			} )
+			.then( function ( d ) {
+				if ( mine !== busySeq ) {
+					return;
+				}
+				var set = new Set( ( d && d.non_disponibili ) || [] );
+				[ arr, dep ].forEach( function ( el ) {
+					el.lu3gBusy = set;
+					if ( el.lu3gDpRefresh ) {
+						el.lu3gDpRefresh();
+					}
+				} );
+			} )
+			.catch( function () {} );
+	}
+	unit.addEventListener( 'change', loadBusy );
+	loadBusy();
+
 	function later() {
 		clearTimeout( timer );
 		timer = setTimeout( refresh, 350 );

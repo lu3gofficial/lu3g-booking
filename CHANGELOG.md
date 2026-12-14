@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.2
+- Nuova prenotazione e Calendario (Blocca date, Prezzi e soggiorno): al posto del calendario del browser, che non si può personalizzare, c'è un selettore di date nello stile del pannello. La data si legge per esteso (es. "Mer 16 dic 2026"), il periodo scelto è evidenziato, e su telefono il calendario sale dal basso con caselle grandi.
+- Nella nuova prenotazione il calendario segna a righe le notti già occupate dell'alloggio: non si possono scegliere come arrivo, e la partenza non può superarle. Scelto l'arrivo, si apre subito il calendario della partenza.
+
 ## 0.10.1
 - Calendario → Prezzi e soggiorno: il prezzo minimo è 10 € a notte. Airbnb non accetta prezzi più bassi e, se Beds24 gliene manda uno, rifiuta l'intero aggiornamento, compresi blocchi e prenotazioni: le date restano aperte su Airbnb (è successo con il prezzo di prova a 1 €).
 - Se nei due mesi mostrati c'è un prezzo sotto i 10 €, il Calendario lo segnala in rosso con le date da correggere.

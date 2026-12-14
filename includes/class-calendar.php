@@ -188,8 +188,8 @@ class LU3G_Booking_Calendar {
 					<h2 class="lu3g-cal-pane-title"><?php esc_html_e( 'Blocca date', 'lu3g-booking' ); ?></h2>
 					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Clicca la prima e l\'ultima notte da chiudere nel calendario, oppure scegli le date qui sotto. Le date si chiudono nel sito, in Beds24 e sui portali collegati.', 'lu3g-booking' ); ?></p>
 					<div class="lu3g-cal-dates">
-						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
-						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
+						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" data-dp="start" data-dp-pair="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
+						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" data-dp="last" data-dp-pair="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
 					</div>
 					<label class="lu3g-cal-note"><span><?php esc_html_e( 'Motivo (facoltativo)', 'lu3g-booking' ); ?></span><input type="text" name="nota" maxlength="200" placeholder="<?php esc_attr_e( 'Es. manutenzione, uso del proprietario', 'lu3g-booking' ); ?>"></label>
 					<p class="lu3g-cal-buttons"><button class="button button-primary"><?php esc_html_e( 'Blocca le date', 'lu3g-booking' ); ?></button>
@@ -205,8 +205,8 @@ class LU3G_Booking_Calendar {
 					<h2 class="lu3g-cal-pane-title"><?php esc_html_e( 'Prezzi e soggiorno', 'lu3g-booking' ); ?></h2>
 					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Scegli le notti (anche dal calendario) e scrivi solo quello che vuoi cambiare: i campi vuoti restano come sono. Le modifiche vanno in Beds24 e da lì ad Airbnb e Booking.com.', 'lu3g-booking' ); ?></p>
 					<div class="lu3g-cal-dates">
-						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
-						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
+						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" data-dp="start" data-dp-pair="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
+						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" data-dp="last" data-dp-pair="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
 					</div>
 					<div class="lu3g-cal-dates lu3g-cal-dates--3">
 						<label><span><?php esc_html_e( 'Prezzo a notte (€)', 'lu3g-booking' ); ?></span><input type="number" name="prezzo" min="<?php echo (int) self::MIN_PRICE; ?>" max="100000" step="0.01" inputmode="decimal" placeholder="<?php esc_attr_e( 'invariato', 'lu3g-booking' ); ?>"></label>
