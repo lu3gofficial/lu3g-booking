@@ -455,3 +455,39 @@
 .lu3g-cal-actions .lu3g-cal-summary.is-error { background: var(--l-red-bg); }
 .lu3g-cal-actions form > p:last-child { margin-bottom: 0; }
 .lu3g-cols.lu3g-cols--one { grid-template-columns: minmax(0, 1fr); }
+
+/* Prenotazione inserita a mano (0.10.0) */
+.lu3g-head__actions { display: flex; gap: 8px; margin-left: auto; order: 1; }
+.lu3g-head__actions .button { white-space: nowrap; }
+.lu3g-new { max-width: 820px; }
+.lu3g-new__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.lu3g-new__grid label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.lu3g-new__grid label.is-wide { grid-column: 1 / -1; }
+.lu3g-new__grid input, .lu3g-new__grid select, .lu3g-new__grid textarea { width: 100%; min-width: 0; max-width: none; font-weight: 400; }
+@media (min-width: 900px) { .lu3g-new__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .lu3g-new__grid label.is-wide:first-child { grid-column: 1 / -1; } }
+.lu3g-new__check:empty { display: none; }
+.lu3g-new__check { margin: 14px 0 0; padding: 9px 12px; border-radius: 8px; background: var(--l-soft); font-size: 13px; }
+.lu3g-new__check.is-ok { background: var(--l-green-bg); color: var(--l-green); }
+.lu3g-new__check.is-error { background: var(--l-red-bg); color: var(--l-red); }
+.lu3g-new__check.is-warn { background: var(--l-amber-bg); color: var(--l-amber); }
+.lu3g-new__mail { margin: 14px 0 0; font-weight: 500; }
+.lu3g-new__mail.is-off { opacity: .5; }
+.lu3g-new__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 0 20px; }
+.lu3g-pay__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; gap: 12px; align-items: end; }
+.lu3g-pay__row label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; }
+.lu3g-pay__row input, .lu3g-pay__row select { width: 100%; max-width: none; font-weight: 400; }
+.lu3g-cal-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 782px) {
+	.lu3g-head__actions { width: 100%; margin-left: 0; }
+	.lu3g-head__actions .button { flex: 1; justify-content: center; text-align: center; min-height: 44px; }
+	.lu3g-new__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+	.lu3g-new__grid label:has([name="nome"]), .lu3g-new__grid label:has([name="cognome"]) { grid-column: auto; }
+	.lu3g-new__grid label:has([name="email"]), .lu3g-new__grid label:has([name="telefono"]) { grid-column: 1 / -1; }
+	.lu3g-new__foot .button { width: 100%; min-height: 48px; justify-content: center; }
+	.lu3g-pay__row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+	.lu3g-pay__row .button { grid-column: 1 / -1; width: 100%; justify-content: center; }
+	.lu3g-cal-buttons .button { flex: 1 1 100%; justify-content: center; }
+}
+/* i link a forma di pulsante non prendono il colore dei link del pannello */
+.lu3g-admin a.button-primary, .lu3g-admin a.button-primary:hover, .lu3g-admin a.button-primary:focus { color: #fff; }
+.lu3g-dash .lu3g-admin a.button:not(.button-primary) { color: #1d2327; }

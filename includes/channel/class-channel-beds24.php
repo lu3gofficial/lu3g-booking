@@ -231,13 +231,21 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 			'status'   => LU3G_Booking_Settings::get( 'beds24_status_confirmed' ),
 			'price'    => round( $booking['amount_stay'] / 100, 2 ),
 			'deposit'  => round( $booking['amount_paid'] / 100, 2 ),
-			'comments' => sprintf(
-				'Prenotazione confermata dal sito #%d. Pagato %s EUR con %s (rif. %s).',
-				$booking['id'],
-				number_format( $booking['amount_paid'] / 100, 2, ',', '.' ),
-				$booking['provider'],
-				$booking['payment_ref']
-			),
+			'comments' => LU3G_Booking_Bookings::is_manual( $booking )
+				? sprintf(
+					'Prenotazione inserita a mano dal sito #%d. Pagamento: %s, incassati %s di %s EUR.',
+					$booking['id'],
+					LU3G_Booking_Bookings::method_label( $booking ),
+					number_format( $booking['amount_paid'] / 100, 2, ',', '.' ),
+					number_format( $booking['amount_total'] / 100, 2, ',', '.' )
+				)
+				: sprintf(
+					'Prenotazione confermata dal sito #%d. Pagato %s EUR con %s (rif. %s).',
+					$booking['id'],
+					number_format( $booking['amount_paid'] / 100, 2, ',', '.' ),
+					$booking['provider'],
+					$booking['payment_ref']
+				),
 		) ) );
 		if ( is_wp_error( $res ) ) {
 			return $res;

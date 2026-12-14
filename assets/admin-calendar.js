@@ -62,6 +62,18 @@
 			prices.querySelector( '[name="prima"]' ).value = a;
 			prices.querySelector( '[name="ultima"]' ).value = b;
 		}
+		// "Inserisci come prenotazione" (0.10.0): porta le notti scelte nel modulo della nuova prenotazione
+		var asb = document.querySelector( '.lu3g-cal-asbooking' );
+		if ( asb ) {
+			var u = new URL( asb.href, window.location.href );
+			u.searchParams.delete( 'arrivo' );
+			u.searchParams.delete( 'partenza' );
+			if ( a && b && b >= a ) {
+				u.searchParams.set( 'arrivo', a );
+				u.searchParams.set( 'partenza', addDay( b ) );
+			}
+			asb.href = u.toString();
+		}
 		days.forEach( function ( el ) {
 			var s = el.dataset.date;
 			var on = a && b && s >= a && s <= b;

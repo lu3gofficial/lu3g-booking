@@ -206,6 +206,9 @@ class LU3G_Booking_Dashboard {
 <?php if ( 'calendario' === $view ) : ?>
 <script src="<?php echo esc_url( LU3G_BOOKING_URL . 'assets/admin-calendar.js?ver=' . $ver ); ?>"></script>
 <?php endif; ?>
+<?php if ( 'prenotazioni' === $view && isset( $_GET['nuova'] ) ) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura ?>
+<script src="<?php echo esc_url( LU3G_BOOKING_URL . 'assets/admin-new.js?ver=' . $ver ); ?>"></script>
+<?php endif; ?>
 </body>
 </html>
 		<?php

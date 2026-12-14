@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0
+- **Nuova prenotazione a mano** (pulsante "+ Nuova prenotazione" in Panoramica e Prenotazioni, nel sito e in wp-admin): per i clienti che prenotano per telefono, email o di persona. Si scelgono alloggio, date e ospiti, si scrivono i dati del cliente (email facoltativa), il totale (vuoto = prezzo del listino di Beds24), quanto è già stato incassato e il metodo: contanti, bonifico, assegno, carta in struttura (POS) o altro.
+- Mentre si scelgono le date il modulo controlla in Beds24 se sono libere e mostra il prezzo del listino.
+- Al salvataggio le date si chiudono nel sito e la prenotazione viene confermata in Beds24 (con metodo e importi nelle note), quindi le date si chiudono anche su Airbnb e Booking.com come per una prenotazione online. Se Beds24 non risponde, il sito riprova da solo ogni minuto.
+- A scelta parte l'email di conferma al cliente, con il metodo di pagamento e l'eventuale saldo da versare.
+- **Registra un incasso** nella scheda di ogni prenotazione con un saldo: l'importo si somma al pagato, finisce nella cronologia e aggiorna Beds24.
+- Calendario: dopo aver scelto le notti, "Inserisci come prenotazione" apre il modulo con alloggio e date già compilati.
+- Le prenotazioni a mano si annullano dalla scheda come le altre (le date si riaprono ovunque); l'eventuale restituzione dei soldi si fa a mano.
+
 ## 0.9.2
 - Dashboard nel sito: al passaggio del mouse "Annulla prenotazione" diventa rosso con il testo bianco (prima il testo spariva su fondo chiaro), e "Sì, annulla" nella finestra di conferma resta rosso. Gli stili di base dei pulsanti della dashboard non coprono più quelli dei singoli pulsanti.
 

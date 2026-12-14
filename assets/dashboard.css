@@ -96,7 +96,7 @@ body.lu3g-dash {
 .lu3g-dash :where(.button-small) { min-height: 32px; padding: 0 12px; font-size: 13px; }
 
 /* Campi */
-.lu3g-dash :where(input[type="text"]), .lu3g-dash :where(input[type="search"]), .lu3g-dash :where(input[type="email"]),
+.lu3g-dash :where(input[type="text"]), .lu3g-dash :where(input[type="search"]), .lu3g-dash :where(input[type="email"]), .lu3g-dash :where(input[type="tel"]),
 .lu3g-dash :where(input[type="number"]), .lu3g-dash :where(input[type="date"]), .lu3g-dash :where(select), .lu3g-dash :where(textarea) {
 	min-height: 42px; padding: 8px 12px; max-width: 100%;
 	border: 1px solid #c3c4c7; border-radius: 8px; background: #fff; color: #1d2327;

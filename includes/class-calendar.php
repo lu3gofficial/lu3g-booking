@@ -179,7 +179,8 @@ class LU3G_Booking_Calendar {
 						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
 					</div>
 					<label class="lu3g-cal-note"><span><?php esc_html_e( 'Motivo (facoltativo)', 'lu3g-booking' ); ?></span><input type="text" name="nota" maxlength="200" placeholder="<?php esc_attr_e( 'Es. manutenzione, uso del proprietario', 'lu3g-booking' ); ?>"></label>
-					<p><button class="button button-primary"><?php esc_html_e( 'Blocca le date', 'lu3g-booking' ); ?></button></p>
+					<p class="lu3g-cal-buttons"><button class="button button-primary"><?php esc_html_e( 'Blocca le date', 'lu3g-booking' ); ?></button>
+						<a class="button lu3g-cal-asbooking" href="<?php echo esc_url( LU3G_Booking_Admin::url( '-list', array( 'nuova' => 1, 'alloggio' => $unit ) ) ); ?>"><?php esc_html_e( 'Inserisci come prenotazione', 'lu3g-booking' ); ?></a></p>
 				</form>
 
 				<form class="lu3g-cal-form lu3g-cal-prices" data-pane="prezzi" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">

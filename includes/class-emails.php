@@ -45,6 +45,9 @@ class LU3G_Booking_Emails {
 		if ( $balance > 0 ) {
 			$money['Saldo da versare'] = LU3G_Booking_Pricing::format( $balance );
 		}
+		if ( LU3G_Booking_Bookings::is_manual( $b ) ) {
+			$money['Metodo di pagamento'] = LU3G_Booking_Bookings::method_label( $b ); // prenotazione inserita a mano (0.10.0)
+		}
 
 		$tax_note = '';
 		if ( 'onsite' === LU3G_Booking_Settings::get( 'tax_mode' ) && 0 === (int) $b['amount_tax'] && (float) LU3G_Booking_Settings::get( 'tax_per_night' ) > 0 ) {
@@ -152,7 +155,7 @@ class LU3G_Booking_Emails {
 		$pay = array(
 			'Totale'  => LU3G_Booking_Pricing::format( (int) $b['amount_total'] ),
 			'Pagato'  => LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ),
-			'Metodo'  => 'stripe' === $b['provider'] ? 'Stripe' : ( 'paypal' === $b['provider'] ? 'PayPal' : '—' ),
+			'Metodo'  => LU3G_Booking_Bookings::method_label( $b ),
 			'Beds24'  => $b['channel_ref'] ? (string) $b['channel_ref'] : '—',
 		);
 		$balance = (int) $b['amount_total'] - (int) $b['amount_paid'];

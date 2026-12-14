@@ -493,6 +493,225 @@ class LU3G_Booking_Bookings {
 		LU3G_Booking_Emails::conflict_refunded( $booking );
 	}
 
+	/* ---------- Prenotazioni inserite a mano (0.10.0) ---------- */
+
+	/** Metodi di pagamento delle prenotazioni inserite dal pannello: chiave (salvata in provider) => etichetta. */
+	public static function manual_methods(): array {
+		return array(
+			'contanti' => __( 'Contanti', 'lu3g-booking' ),
+			'bonifico' => __( 'Bonifico', 'lu3g-booking' ),
+			'assegno'  => __( 'Assegno', 'lu3g-booking' ),
+			'pos'      => __( 'Carta in struttura (POS)', 'lu3g-booking' ),
+			'altro'    => __( 'Altro', 'lu3g-booking' ),
+		);
+	}
+
+	public static function is_manual( array $b ): bool {
+		return isset( self::manual_methods()[ (string) ( $b['provider'] ?? '' ) ] );
+	}
+
+	public static function method_label( array $b ): string {
+		$p = (string) ( $b['provider'] ?? '' );
+		if ( 'stripe' === $p ) {
+			return __( 'Carta (Stripe)', 'lu3g-booking' );
+		}
+		if ( 'paypal' === $p ) {
+			return 'PayPal';
+		}
+		return self::manual_methods()[ $p ] ?? '—';
+	}
+
+	/**
+	 * Importo scritto da una persona ("1.250,50", "120", "€ 99.9") in centesimi.
+	 * @return int|null|false  null se vuoto, false se non è un importo
+	 */
+	public static function parse_cents( $raw ) {
+		$v = trim( str_replace( array( '€', ' ', "\u{00a0}" ), '', (string) $raw ) );
+		if ( '' === $v ) {
+			return null;
+		}
+		if ( false !== strpos( $v, ',' ) ) {
+			$v = str_replace( array( '.', ',' ), array( '', '.' ), $v ); // 1.250,50 → 1250.50
+		}
+		if ( ! preg_match( '/^\d+(\.\d{1,2})?$/', $v ) ) {
+			return false;
+		}
+		return (int) round( (float) $v * 100 );
+	}
+
+	/**
+	 * Prenotazione presa fuori dal sito (telefono, email, di persona) e pagata con contanti, bonifico, assegno…
+	 * Chiude le date nel sito e in Beds24 (e da lì sui portali) come una prenotazione pagata online.
+	 * @return int|WP_Error  ID della prenotazione
+	 */
+	public static function create_manual( array $in ) {
+		global $wpdb;
+
+		$dimora_id = absint( $in['alloggio'] ?? 0 );
+		if ( ! $dimora_id || ! in_array( $dimora_id, array_map( 'intval', self::dimore_ids() ), true ) ) {
+			return new WP_Error( 'lu3g_dimora', __( 'Scegli l\'alloggio.', 'lu3g-booking' ) );
+		}
+		$arrival   = (string) ( $in['arrivo'] ?? '' );
+		$departure = (string) ( $in['partenza'] ?? '' );
+		foreach ( array( $arrival, $departure ) as $d ) {
+			$dt = DateTimeImmutable::createFromFormat( '!Y-m-d', $d, new DateTimeZone( 'UTC' ) );
+			if ( ! $dt || $dt->format( 'Y-m-d' ) !== $d ) {
+				return new WP_Error( 'lu3g_date', __( 'Scegli le date di arrivo e partenza.', 'lu3g-booking' ) );
+			}
+		}
+		if ( $departure <= $arrival ) {
+			return new WP_Error( 'lu3g_date', __( 'La partenza deve essere dopo l\'arrivo.', 'lu3g-booking' ) );
+		}
+		if ( $departure <= wp_date( 'Y-m-d' ) ) {
+			return new WP_Error( 'lu3g_date', __( 'Il soggiorno è già finito: si possono inserire solo soggiorni in corso o futuri.', 'lu3g-booking' ) );
+		}
+		if ( LU3G_Booking_Pricing::nights( $arrival, $departure ) > 366 ) {
+			return new WP_Error( 'lu3g_date', __( 'Al massimo 366 notti per prenotazione.', 'lu3g-booking' ) );
+		}
+		$guests = absint( $in['ospiti'] ?? 0 );
+		$max    = absint( get_post_meta( $dimora_id, LU3G_Booking_Settings::meta( 'guests' ), true ) ) ?: 10;
+		if ( $guests < 1 || $guests > $max ) {
+			return new WP_Error( 'lu3g_ospiti', sprintf( __( 'Questo alloggio accoglie da 1 a %d ospiti.', 'lu3g-booking' ), $max ) );
+		}
+		$first = sanitize_text_field( (string) ( $in['nome'] ?? '' ) );
+		$last  = sanitize_text_field( (string) ( $in['cognome'] ?? '' ) );
+		$email = sanitize_email( (string) ( $in['email'] ?? '' ) );
+		$phone = sanitize_text_field( (string) ( $in['telefono'] ?? '' ) );
+		$notes = sanitize_textarea_field( (string) ( $in['note'] ?? '' ) );
+		if ( '' === $first || '' === $last ) {
+			return new WP_Error( 'lu3g_nome', __( 'Scrivi nome e cognome del cliente.', 'lu3g-booking' ) );
+		}
+		if ( '' !== trim( (string) ( $in['email'] ?? '' ) ) && ! is_email( $email ) ) {
+			return new WP_Error( 'lu3g_email', __( 'L\'indirizzo email non è valido (puoi anche lasciarlo vuoto).', 'lu3g-booking' ) );
+		}
+		$method = sanitize_key( (string) ( $in['metodo'] ?? '' ) );
+		if ( ! isset( self::manual_methods()[ $method ] ) ) {
+			return new WP_Error( 'lu3g_metodo', __( 'Scegli il metodo di pagamento.', 'lu3g-booking' ) );
+		}
+
+		$total = self::parse_cents( $in['totale'] ?? '' );
+		$paid  = self::parse_cents( $in['incassato'] ?? '' );
+		if ( false === $total || false === $paid ) {
+			return new WP_Error( 'lu3g_importo', __( 'Importi non validi: scrivi solo cifre, per esempio 480 o 480,50.', 'lu3g-booking' ) );
+		}
+		$stay = $tax = 0;
+		if ( null === $total ) {
+			$q = LU3G_Booking_Pricing::quote( $dimora_id, $arrival, $departure, $guests );
+			if ( is_wp_error( $q ) ) {
+				return new WP_Error( 'lu3g_prezzo', sprintf( __( 'Non riesco a leggere il prezzo del listino (%s): scrivi tu il totale.', 'lu3g-booking' ), $q->get_error_message() ) );
+			}
+			$stay  = (int) $q['stay'];
+			$tax   = (int) $q['tax'];
+			$total = (int) $q['total'];
+		} else {
+			$stay = $total;
+		}
+		$paid = (int) $paid;
+		if ( $paid > $total ) {
+			return new WP_Error( 'lu3g_importo', __( 'L\'incassato non può superare il totale.', 'lu3g-booking' ) );
+		}
+
+		$now = current_time( 'mysql', true );
+		$wpdb->insert( LU3G_Booking_DB::table( 'bookings' ), array(
+			'token'           => wp_generate_password( 32, false, false ),
+			'dimora_id'       => $dimora_id,
+			'arrival'         => $arrival,
+			'departure'       => $departure,
+			'guests'          => $guests,
+			'first_name'      => $first,
+			'last_name'       => $last,
+			'email'           => $email,
+			'phone'           => $phone,
+			'notes'           => $notes,
+			'currency'        => 'EUR',
+			'amount_stay'     => $stay,
+			'amount_tax'      => $tax,
+			'amount_total'    => $total,
+			'amount_due_now'  => $paid,
+			'status'          => 'hold',
+			'provider'        => $method,
+			// se qualcosa si interrompe a metà, il controllo a tempo libera le date
+			'hold_expires_at' => gmdate( 'Y-m-d H:i:s', time() + 10 * MINUTE_IN_SECONDS ),
+			'created_at'      => $now,
+			'updated_at'      => $now,
+		) );
+		$id = (int) $wpdb->insert_id;
+		if ( ! $id ) {
+			return new WP_Error( 'lu3g_db', __( 'Errore interno, riprova.', 'lu3g-booking' ) );
+		}
+		if ( ! self::lock_nights( $id, $dimora_id, $arrival, $departure ) ) {
+			self::delete_row( $id );
+			return new WP_Error( 'lu3g_occupato', __( 'Alcune di queste notti sono già prenotate dal sito.', 'lu3g-booking' ) );
+		}
+		$available = lu3g_booking_channel()->is_available( $dimora_id, $arrival, $departure );
+		if ( true !== $available ) {
+			self::unlock_nights( $id );
+			self::delete_row( $id );
+			return is_wp_error( $available ) ? $available : new WP_Error( 'lu3g_occupato', __( 'Alcune di queste notti non sono libere (prenotate o bloccate in Beds24).', 'lu3g-booking' ) );
+		}
+		$booking = self::get( $id );
+		$ref     = lu3g_booking_channel()->create_hold( $dimora_id, $booking );
+		if ( is_wp_error( $ref ) ) {
+			self::unlock_nights( $id );
+			self::delete_row( $id );
+			return $ref;
+		}
+		self::update( $id, array( 'channel_ref' => $ref, 'amount_paid' => $paid, 'status' => 'pagata', 'hold_expires_at' => null ) );
+
+		$user = wp_get_current_user();
+		$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+		LU3G_Booking_Log::add( sprintf(
+			'Inserita a mano%s: %s, %s → %s, %d ospiti. Totale %s, incassati %s (%s).',
+			$who,
+			get_the_title( $dimora_id ),
+			$arrival,
+			$departure,
+			$guests,
+			LU3G_Booking_Pricing::format( $total ),
+			LU3G_Booking_Pricing::format( $paid ),
+			self::manual_methods()[ $method ]
+		), $id );
+		// conferma in Beds24: se non riesce resta "pagata" e il controllo a tempo riprova (avvisando il gestore)
+		self::confirm_in_channel( self::get( $id ) );
+		return $id;
+	}
+
+	/**
+	 * Incasso registrato dal pannello (saldo all'arrivo, bonifico arrivato…): si somma al pagato.
+	 * @return true|WP_Error
+	 */
+	public static function add_payment( int $id, $raw_amount, string $method ) {
+		$b = self::get( $id );
+		if ( ! $b || ! in_array( $b['status'], array( 'pagata', 'confermata' ), true ) ) {
+			return new WP_Error( 'lu3g_stato', __( 'Si possono registrare incassi solo sulle prenotazioni attive.', 'lu3g-booking' ) );
+		}
+		$cents = self::parse_cents( $raw_amount );
+		if ( ! $cents ) {
+			return new WP_Error( 'lu3g_importo', __( 'Scrivi l\'importo incassato, per esempio 200 o 200,50.', 'lu3g-booking' ) );
+		}
+		$balance = (int) $b['amount_total'] - (int) $b['amount_paid'];
+		if ( $cents > $balance ) {
+			return new WP_Error( 'lu3g_importo', sprintf( __( 'L\'importo supera il saldo da incassare (%s).', 'lu3g-booking' ), LU3G_Booking_Pricing::format( $balance ) ) );
+		}
+		$label = self::manual_methods()[ $method ] ?? '';
+		if ( '' === $label ) {
+			return new WP_Error( 'lu3g_metodo', __( 'Scegli il metodo di pagamento.', 'lu3g-booking' ) );
+		}
+		$paid = (int) $b['amount_paid'] + $cents;
+		self::update( $id, array( 'amount_paid' => $paid ) );
+		$user = wp_get_current_user();
+		$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+		LU3G_Booking_Log::add( sprintf( 'Incasso registrato%s: %s (%s). Pagato in tutto %s di %s.', $who, LU3G_Booking_Pricing::format( $cents ), $label, LU3G_Booking_Pricing::format( $paid ), LU3G_Booking_Pricing::format( (int) $b['amount_total'] ) ), $id );
+		// aggiorna l'acconto in Beds24 (solo informativo: se non riesce lo si scrive nel registro)
+		if ( 'confermata' === $b['status'] && $b['channel_ref'] ) {
+			$res = lu3g_booking_channel()->confirm( (string) $b['channel_ref'], self::get( $id ) );
+			if ( is_wp_error( $res ) ) {
+				LU3G_Booking_Log::add( 'Beds24 non ha aggiornato l\'importo pagato: ' . $res->get_error_message(), $id, 'warning' );
+			}
+		}
+		return true;
+	}
+
 	/* ---------- Utilità interne ---------- */
 
 	private static function validate_guest( array $in ) {
