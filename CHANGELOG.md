@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+- Calendario: mese e anno a tendina accanto all'alloggio, per spostarsi subito lontano nel tempo (le frecce e "Oggi" restano).
+- Calendario più compatto: "Blocca date" e "Prezzi e soggiorno" in un solo riquadro a schede che resta in vista mentre si scorre; l'elenco "In questi due mesi" va sotto il calendario. Le date scelte valgono per tutte e due le schede, e dopo un salvataggio dei prezzi si torna sulla scheda dei prezzi.
+- Dashboard nel sito: la Panoramica mostra solo i dati delle prenotazioni, senza lo stato della configurazione (che resta nella Panoramica di wp-admin).
+
 ## 0.9.0
 - **Dashboard prenotazioni nel sito** all'indirizzo `/gestione/`: Panoramica, Prenotazioni (con scheda, annulla e rimborsa, reinvio della conferma), Calendario (blocchi, prezzi e notti minime/massime) e Registro, in una pagina veloce senza tema, pensata per il telefono (sezioni in basso a portata di pollice) e comoda anche da computer.
 - La vedono solo amministratori ed editori, con gli stessi poteri: chi non ha fatto l'accesso va alla pagina di login, chi ha fatto l'accesso senza permesso riceve "pagina non trovata". La pagina non entra nelle cache né nei motori di ricerca. Le Impostazioni restano in wp-admin, solo per gli amministratori.

@@ -170,7 +170,7 @@ class LU3G_Booking_Admin {
 		$pending = self::count_status( 'pagata' );
 
 		self::open( __( 'Panoramica', 'lu3g-booking' ) );
-		$checks = self::checks();
+		$checks = self::front() ? array() : self::checks();
 		$errors = count( array_filter( $checks, static fn( $c ) => 'error' === $c['state'] ) );
 		?>
 		<div class="lu3g-stats">
@@ -185,7 +185,7 @@ class LU3G_Booking_Admin {
 			?>
 		</div>
 
-		<div class="lu3g-cols">
+		<div class="lu3g-cols<?php echo self::front() ? ' lu3g-cols--one' : ''; ?>">
 			<section class="lu3g-card">
 				<header class="lu3g-card__head">
 					<h2><?php esc_html_e( 'Prossimi arrivi', 'lu3g-booking' ); ?></h2>
@@ -214,6 +214,7 @@ class LU3G_Booking_Admin {
 				<?php endif; ?>
 			</section>
 
+			<?php if ( ! self::front() ) : // nella dashboard del sito solo i dati delle prenotazioni (0.9.1) ?>
 			<section class="lu3g-card">
 				<header class="lu3g-card__head">
 					<h2><?php esc_html_e( 'Stato della configurazione', 'lu3g-booking' ); ?></h2>
@@ -225,6 +226,7 @@ class LU3G_Booking_Admin {
 				</header>
 				<?php self::checklist( $checks ); ?>
 			</section>
+			<?php endif; ?>
 		</div>
 
 		<?php if ( ! self::front() ) : ?>

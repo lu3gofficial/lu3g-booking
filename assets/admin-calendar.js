@@ -7,9 +7,29 @@
 	if ( ! cal || ! form ) {
 		return;
 	}
+	var actions = document.querySelector( '.lu3g-cal-actions' );
+	// Schede "Blocca date" / "Prezzi e soggiorno" (0.9.1): un riquadro solo, le date scelte valgono per entrambe
+	var tabs = Array.prototype.slice.call( document.querySelectorAll( '.lu3g-seg [data-tab]' ) );
+	function showTab( name ) {
+		tabs.forEach( function ( t ) {
+			t.setAttribute( 'aria-selected', t.dataset.tab === name ? 'true' : 'false' );
+		} );
+		document.querySelectorAll( '.lu3g-cal-actions [data-pane]' ).forEach( function ( p ) {
+			p.hidden = p.dataset.pane !== name;
+		} );
+	}
+	if ( actions && tabs.length ) {
+		actions.classList.add( 'has-tabs' );
+		tabs.forEach( function ( t ) {
+			t.addEventListener( 'click', function () {
+				showTab( t.dataset.tab );
+			} );
+		} );
+		showTab( '#prezzi' === window.location.hash ? 'prezzi' : 'blocca' );
+	}
 	var first = form.querySelector( '[name="prima"]' );
 	var last = form.querySelector( '[name="ultima"]' );
-	var summary = form.querySelector( '.lu3g-cal-summary' );
+	var summary = document.querySelector( '.lu3g-cal-summary' ); // unico per le due schede (0.9.1)
 	var days = Array.prototype.slice.call( cal.querySelectorAll( '.lu3g-cal-day' ) );
 	var start = null;
 	var fmt = new Intl.DateTimeFormat( document.documentElement.lang || 'it', { day: 'numeric', month: 'long', timeZone: 'UTC' } );
@@ -99,7 +119,7 @@
 			paint();
 			// su telefono e tablet il modulo è sotto il calendario: lo porta in vista con il riepilogo
 			if ( window.matchMedia( '(max-width: 1099px)' ).matches ) {
-				form.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+				( actions || form ).scrollIntoView( { behavior: 'smooth', block: 'start' } );
 			}
 			return;
 		}

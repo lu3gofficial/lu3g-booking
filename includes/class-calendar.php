@@ -61,7 +61,11 @@ class LU3G_Booking_Calendar {
 			$unit = (int) array_key_first( $units );
 		}
 		$month = isset( $_GET['mese'] ) ? sanitize_text_field( wp_unslash( $_GET['mese'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! preg_match( '/^\d{4}-\d{2}$/', $month ) ) {
+		// scelta di mese e anno dalle tendine (0.9.1)
+		if ( isset( $_GET['anno'], $_GET['mm'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
+			$month = sprintf( '%04d-%02d', absint( $_GET['anno'] ), absint( $_GET['mm'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		}
+		if ( ! preg_match( '/^\d{4}-\d{2}$/', $month ) || ! checkdate( (int) substr( $month, 5, 2 ), 1, (int) substr( $month, 0, 4 ) ) ) {
 			$month = wp_date( 'Y-m' );
 		}
 		$today = wp_date( 'Y-m-d' );
@@ -103,12 +107,27 @@ class LU3G_Booking_Calendar {
 		?>
 		<form class="lu3g-filters" method="get">
 			<?php LU3G_Booking_Admin::view_field( '-calendar' ); ?>
-			<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
-			<select name="alloggio" onchange="this.form.submit()">
+			<select name="alloggio" onchange="this.form.submit()" aria-label="<?php esc_attr_e( 'Alloggio', 'lu3g-booking' ); ?>">
 				<?php foreach ( $units as $uid => $title ) : ?>
 					<option value="<?php echo (int) $uid; ?>" <?php selected( $unit, $uid ); ?>><?php echo esc_html( $title ); ?></option>
 				<?php endforeach; ?>
 			</select>
+			<span class="lu3g-cal-jump">
+				<select name="mm" onchange="this.form.submit()" aria-label="<?php esc_attr_e( 'Mese', 'lu3g-booking' ); ?>">
+					<?php for ( $m = 1; $m <= 12; $m++ ) : ?>
+						<option value="<?php echo (int) $m; ?>" <?php selected( (int) substr( $month, 5, 2 ), $m ); ?>><?php echo esc_html( ucfirst( wp_date( 'F', gmmktime( 12, 0, 0, $m, 1, 2026 ) ) ) ); ?></option>
+					<?php endfor; ?>
+				</select>
+				<select name="anno" onchange="this.form.submit()" aria-label="<?php esc_attr_e( 'Anno', 'lu3g-booking' ); ?>">
+					<?php
+					$year  = (int) substr( $month, 0, 4 );
+					$now_y = (int) wp_date( 'Y' );
+					for ( $y = min( $year, $now_y - 1 ); $y <= max( $year, $now_y + 2 ); $y++ ) :
+						?>
+						<option value="<?php echo (int) $y; ?>" <?php selected( $year, $y ); ?>><?php echo (int) $y; ?></option>
+					<?php endfor; ?>
+				</select>
+			</span>
 			<noscript><button class="button"><?php esc_html_e( 'Mostra', 'lu3g-booking' ); ?></button></noscript>
 			<span class="lu3g-cal-nav">
 				<a class="button" href="<?php echo esc_url( self::url( array( 'alloggio' => $unit, 'mese' => $prev ) ) ); ?>" aria-label="<?php esc_attr_e( 'Mese precedente', 'lu3g-booking' ); ?>">←</a>
@@ -133,7 +152,7 @@ class LU3G_Booking_Calendar {
 			<span><i class="lu3g-cal-sw is-closed"></i><?php esc_html_e( 'Chiusa in Beds24', 'lu3g-booking' ); ?></span>
 		</div>
 
-		<div class="lu3g-cols lu3g-cols--cal">
+		<div class="lu3g-cal-layout">
 			<div class="lu3g-card lu3g-cal" data-today="<?php echo esc_attr( $today ); ?>">
 				<?php
 				self::month( $from, $today, $bookings, $nights, $closed, $rates );
@@ -141,31 +160,35 @@ class LU3G_Booking_Calendar {
 				?>
 			</div>
 
-			<div>
-				<form class="lu3g-card lu3g-cal-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<div class="lu3g-card lu3g-cal-actions">
+				<div class="lu3g-seg" role="tablist" aria-label="<?php esc_attr_e( 'Cosa vuoi fare', 'lu3g-booking' ); ?>">
+					<button type="button" role="tab" data-tab="blocca" aria-selected="true"><?php esc_html_e( 'Blocca date', 'lu3g-booking' ); ?></button>
+					<button type="button" role="tab" data-tab="prezzi" aria-selected="false"><?php esc_html_e( 'Prezzi e soggiorno', 'lu3g-booking' ); ?></button>
+				</div>
+				<p class="lu3g-cal-summary" aria-live="polite"></p>
+				<form class="lu3g-cal-form" data-pane="blocca" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 					<input type="hidden" name="action" value="lu3g_booking_block">
 					<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
 					<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
 					<?php wp_nonce_field( 'lu3g_booking_block' ); ?>
 					<?php LU3G_Booking_Admin::form_context(); ?>
-					<div class="lu3g-card__head"><h2><?php esc_html_e( 'Blocca date', 'lu3g-booking' ); ?></h2></div>
+					<h2 class="lu3g-cal-pane-title"><?php esc_html_e( 'Blocca date', 'lu3g-booking' ); ?></h2>
 					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Clicca la prima e l\'ultima notte da chiudere nel calendario, oppure scegli le date qui sotto. Le date si chiudono nel sito, in Beds24 e sui portali collegati.', 'lu3g-booking' ); ?></p>
 					<div class="lu3g-cal-dates">
 						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
 						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
 					</div>
-					<p class="lu3g-cal-summary" aria-live="polite"></p>
 					<label class="lu3g-cal-note"><span><?php esc_html_e( 'Motivo (facoltativo)', 'lu3g-booking' ); ?></span><input type="text" name="nota" maxlength="200" placeholder="<?php esc_attr_e( 'Es. manutenzione, uso del proprietario', 'lu3g-booking' ); ?>"></label>
 					<p><button class="button button-primary"><?php esc_html_e( 'Blocca le date', 'lu3g-booking' ); ?></button></p>
 				</form>
 
-				<form class="lu3g-card lu3g-cal-form lu3g-cal-prices" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<form class="lu3g-cal-form lu3g-cal-prices" data-pane="prezzi" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 					<input type="hidden" name="action" value="lu3g_booking_prices">
 					<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
 					<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
 					<?php wp_nonce_field( 'lu3g_booking_prices' ); ?>
 					<?php LU3G_Booking_Admin::form_context(); ?>
-					<div class="lu3g-card__head"><h2><?php esc_html_e( 'Prezzi e soggiorno', 'lu3g-booking' ); ?></h2></div>
+					<h2 class="lu3g-cal-pane-title"><?php esc_html_e( 'Prezzi e soggiorno', 'lu3g-booking' ); ?></h2>
 					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Scegli le notti (anche dal calendario) e scrivi solo quello che vuoi cambiare: i campi vuoti restano come sono. Le modifiche vanno in Beds24 e da lì ad Airbnb e Booking.com.', 'lu3g-booking' ); ?></p>
 					<div class="lu3g-cal-dates">
 						<label><span><?php esc_html_e( 'Prima notte', 'lu3g-booking' ); ?></span><input type="date" name="prima" min="<?php echo esc_attr( $today ); ?>" required></label>
@@ -179,8 +202,9 @@ class LU3G_Booking_Calendar {
 					<p class="lu3g-help"><?php esc_html_e( 'Notti minime e massime valgono per gli arrivi in quei giorni. Notti massime 0 = nessun limite.', 'lu3g-booking' ); ?></p>
 					<p><button class="button button-primary"><?php esc_html_e( 'Salva prezzi e soggiorno', 'lu3g-booking' ); ?></button></p>
 				</form>
+			</div>
 
-				<div class="lu3g-card">
+			<div class="lu3g-card lu3g-cal-period">
 					<div class="lu3g-card__head"><h2><?php esc_html_e( 'In questi due mesi', 'lu3g-booking' ); ?></h2></div>
 					<?php if ( ! $bookings ) : ?>
 						<p class="lu3g-empty"><?php esc_html_e( 'Nessuna prenotazione né blocco.', 'lu3g-booking' ); ?></p>
@@ -212,7 +236,6 @@ class LU3G_Booking_Calendar {
 						</ul>
 					<?php endif; ?>
 					<p class="lu3g-help"><?php esc_html_e( 'Le prenotazioni vere si annullano da Beds24 o, se arrivano dal sito, dalla loro scheda.', 'lu3g-booking' ); ?></p>
-				</div>
 			</div>
 		</div>
 		<?php
@@ -327,7 +350,8 @@ class LU3G_Booking_Calendar {
 
 	private static function done( string $type, string $message, int $unit, string $month ): void {
 		set_transient( 'lu3g_booking_cal_msg_' . get_current_user_id(), array( $type, $message ), MINUTE_IN_SECONDS );
-		wp_safe_redirect( self::url( array( 'alloggio' => $unit, 'mese' => preg_match( '/^\d{4}-\d{2}$/', $month ) ? $month : null ) ) );
+		$tab = 'lu3g_booking_prices' === ( $_POST['action'] ?? '' ) ? '#prezzi' : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- già verificato dal gestore
+		wp_safe_redirect( self::url( array( 'alloggio' => $unit, 'mese' => preg_match( '/^\d{4}-\d{2}$/', $month ) ? $month : null ) ) . $tab );
 		exit;
 	}
 

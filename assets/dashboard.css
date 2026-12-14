@@ -52,7 +52,7 @@ body.lu3g-dash {
 
 /* Contenuto */
 .lu3g-dash__main { max-width: 1240px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
-.lu3g-dash .lu3g-admin { max-width: none; --l-accent: var(--d-accent); }
+.lu3g-dash .lu3g-admin { max-width: none; --l-accent: var(--d-accent); --lu3g-sticky: calc(var(--d-bar-h) + 16px); }
 .lu3g-dash .lu3g-head { margin: 4px 0 18px; }
 
 /* Sezioni in basso (solo telefono) */
