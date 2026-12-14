@@ -26,7 +26,7 @@ class LU3G_Booking_Calendar {
 	/** Alloggi pubblicati con l'ID della camera Beds24. */
 	private static function units(): array {
 		$out = array();
-		foreach ( LU3G_Booking_Bookings::dimore_ids() as $id ) {
+		foreach ( LU3G_Booking_Bookings::dimore_main_ids() as $id ) { // senza le traduzioni (0.10.1)
 			if ( '' !== trim( (string) get_post_meta( $id, LU3G_Booking_Settings::meta( 'room' ), true ) ) ) {
 				$out[ (int) $id ] = get_the_title( $id );
 			}

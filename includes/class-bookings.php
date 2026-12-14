@@ -53,6 +53,36 @@ class LU3G_Booking_Bookings {
 	}
 
 	/**
+	 * L'alloggio nella lingua principale (con WPML ogni alloggio esiste anche tradotto, per esempio in inglese).
+	 * Senza WPML restituisce lo stesso ID.
+	 */
+	public static function main_id( int $id ): int {
+		$main = (int) apply_filters( 'wpml_object_id', $id, (string) LU3G_Booking_Settings::get( 'post_type' ), true, apply_filters( 'wpml_default_language', null ) );
+		return $main ?: $id;
+	}
+
+	/** Alloggi senza le traduzioni: uno per voce nelle tendine e nei controlli del pannello (0.10.1). */
+	public static function dimore_main_ids(): array {
+		$out = array();
+		foreach ( self::dimore_ids() as $id ) {
+			$main = self::main_id( (int) $id );
+			$key  = in_array( $main, self::dimore_ids_int(), true ) ? $main : (int) $id; // originale non pubblicato: resta la traduzione
+			$out[ $key ] = $key;
+		}
+		return array_values( $out );
+	}
+
+	/** L'alloggio e le sue traduzioni (le prenotazioni dalla pagina inglese hanno l'ID inglese). */
+	public static function translation_ids( int $main ): array {
+		$ids = array_values( array_filter( self::dimore_ids_int(), static fn( $id ) => self::main_id( $id ) === $main ) );
+		return $ids ?: array( $main );
+	}
+
+	private static function dimore_ids_int(): array {
+		return array_map( 'intval', self::dimore_ids() );
+	}
+
+	/**
 	 * Notti non disponibili per il calendario: prenotazioni del sito + channel manager.
 	 * @return string[]|WP_Error
 	 */

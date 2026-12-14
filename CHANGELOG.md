@@ -3,6 +3,7 @@
 ## 0.10.1
 - Calendario → Prezzi e soggiorno: il prezzo minimo è 10 € a notte. Airbnb non accetta prezzi più bassi e, se Beds24 gliene manda uno, rifiuta l'intero aggiornamento, compresi blocchi e prenotazioni: le date restano aperte su Airbnb (è successo con il prezzo di prova a 1 €).
 - Se nei due mesi mostrati c'è un prezzo sotto i 10 €, il Calendario lo segnala in rosso con le date da correggere.
+- Con WPML ogni alloggio compariva due volte (italiano e inglese) nella tendina della nuova prenotazione, nel Calendario, nel filtro delle Prenotazioni e nello stato della configurazione: ora c'è una voce sola per alloggio, e il filtro trova anche le prenotazioni fatte dalla pagina inglese.
 
 ## 0.10.0
 - **Nuova prenotazione a mano** (pulsante "+ Nuova prenotazione" in Panoramica e Prenotazioni, nel sito e in wp-admin): per i clienti che prenotano per telefono, email o di persona. Si scelgono alloggio, date e ospiti, si scrivono i dati del cliente (email facoltativa), il totale (vuoto = prezzo del listino di Beds24), quanto è già stato incassato e il metodo: contanti, bonifico, assegno, carta in struttura (POS) o altro.

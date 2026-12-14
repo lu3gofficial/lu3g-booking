@@ -284,8 +284,10 @@ class LU3G_Booking_Admin {
 			$args[]  = $status;
 		}
 		if ( $unit ) {
-			$where[] = 'dimora_id = %d';
-			$args[]  = $unit;
+			// l'alloggio e le sue traduzioni (0.10.1)
+			$ids     = LU3G_Booking_Bookings::translation_ids( LU3G_Booking_Bookings::main_id( $unit ) );
+			$where[] = 'dimora_id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')';
+			array_push( $args, ...$ids );
 		}
 		if ( 'future' === $when ) {
 			$where[] = 'departure >= %s';
@@ -326,7 +328,7 @@ class LU3G_Booking_Admin {
 			<input type="search" name="q" value="<?php echo esc_attr( $q ); ?>" placeholder="<?php esc_attr_e( 'Nome, email, telefono o numero', 'lu3g-booking' ); ?>">
 			<select name="alloggio">
 				<option value=""><?php esc_html_e( 'Tutti gli alloggi', 'lu3g-booking' ); ?></option>
-				<?php foreach ( LU3G_Booking_Bookings::dimore_ids() as $uid ) : ?>
+				<?php foreach ( LU3G_Booking_Bookings::dimore_main_ids() as $uid ) : ?>
 					<option value="<?php echo (int) $uid; ?>" <?php selected( $unit, $uid ); ?>><?php echo esc_html( get_the_title( $uid ) ); ?></option>
 				<?php endforeach; ?>
 			</select>
@@ -620,7 +622,7 @@ class LU3G_Booking_Admin {
 		}
 		$val   = static fn( string $k, string $d = '' ) => (string) ( $v[ $k ] ?? $d );
 		$today = wp_date( 'Y-m-d' );
-		$units = LU3G_Booking_Bookings::dimore_ids();
+		$units = LU3G_Booking_Bookings::dimore_main_ids();
 		if ( is_array( $prev ) ) {
 			echo '<div class="notice notice-warning"><p>' . esc_html( (string) $prev['msg'] ) . '</p></div>';
 		}
@@ -925,7 +927,7 @@ class LU3G_Booking_Admin {
 		}
 
 		// Alloggi.
-		$units = LU3G_Booking_Bookings::dimore_ids();
+		$units = LU3G_Booking_Bookings::dimore_main_ids();
 		if ( ! $units ) {
 			$add( 'error', __( 'Alloggi', 'lu3g-booking' ), sprintf( __( 'Nessun contenuto pubblicato di tipo "%s".', 'lu3g-booking' ), $s['post_type'] ) );
 		} else {
