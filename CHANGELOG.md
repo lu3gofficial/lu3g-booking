@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.4
+- Pagamento interrotto: se l'ospite aggiorna la pagina, chiude la finestra di pagamento o torna al modulo senza aver pagato, le date che stava tenendo si liberano subito (sul sito e in Beds24) invece di restare bloccate fino alla scadenza di 30 minuti. Il calendario si aggiorna da solo.
+- Prima di liberare le date il plugin chiede a Stripe se il pagamento è già stato fatto: se sì, o se Stripe non risponde, le date restano tenute e la prenotazione si conferma normalmente.
+- Durante il pagamento le date restano tenute per chi sta pagando, così nessun altro (sul sito o su Airbnb) può prenotarle nello stesso momento.
+
 ## 0.8.3
 - Quando si annulla con rimborso dal pannello partono due email automatiche: all'ospite ("Prenotazione annullata e rimborsata", con date, importo, metodo e tempi del rimborso) e al gestore ("Rimborso effettuato", con il riepilogo completo e il pulsante per aprire la prenotazione). Entrambe finiscono nella cronologia.
 - Se il rimborso non riesce, il gestore riceve un avviso via email per farlo a mano.

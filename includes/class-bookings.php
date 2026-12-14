@@ -427,7 +427,15 @@ class LU3G_Booking_Bookings {
 		if ( 'hold' !== $b['status'] ) {
 			return true; // già pagata o già rilasciata: niente da fare
 		}
-		self::release( $b, 'annullata', 'Pagamento chiuso dall\'ospite nel sito.' );
+		if ( 'stripe' === $b['provider'] && $b['provider_ref'] ) {
+			$paid = LU3G_Booking_Stripe::session_paid( (string) $b['provider_ref'] );
+			if ( false !== $paid ) {
+				// Pagata (arriverà il webhook) o Stripe non risponde: nel dubbio non si libera, ci pensa la scadenza.
+				LU3G_Booking_Log::add( $paid ? 'Richiesta di liberare le date ignorata: il pagamento risulta già fatto.' : 'Richiesta di liberare le date rimandata: Stripe non risponde, il blocco scade da solo.', (int) $b['id'], 'warning' );
+				return true;
+			}
+		}
+		self::release( $b, 'annullata', 'Pagamento interrotto dall\'ospite nel sito.' );
 		return true;
 	}
 

@@ -34,6 +34,50 @@
 		} );
 	}
 
+	/*
+	 * Blocco temporaneo delle date durante il pagamento: il token resta nel browser
+	 * finché il pagamento non si chiude. Se l'ospite aggiorna la pagina o ci torna senza
+	 * aver pagato, il blocco si libera subito invece di restare fino alla scadenza.
+	 */
+	var HOLD_KEY = 'lu3g-bk-hold';
+	var hold = window.lu3gHold = {
+		save: function ( token ) {
+			try {
+				window.localStorage.setItem( HOLD_KEY, JSON.stringify( { token: token, t: Date.now() } ) );
+			} catch ( e ) {}
+		},
+		get: function () {
+			try {
+				var d = JSON.parse( window.localStorage.getItem( HOLD_KEY ) || 'null' );
+				return d && d.token && Date.now() - d.t < 3 * 36e5 ? d : null;
+			} catch ( e ) {
+				return null;
+			}
+		},
+		clear: function ( token ) {
+			try {
+				var d = JSON.parse( window.localStorage.getItem( HOLD_KEY ) || 'null' );
+				if ( ! token || ! d || d.token === token ) {
+					window.localStorage.removeItem( HOLD_KEY );
+				}
+			} catch ( e ) {}
+		}
+	};
+	function releaseOwnHold() {
+		var d = hold.get();
+		if ( ! d || ! cfg.nonce || document.querySelector( '.lu3g-bk-result[data-token]' ) ) {
+			return;
+		}
+		api( '/annulla', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify( { token: d.token, nonce: cfg.nonce } )
+		} ).then( function () {
+			hold.clear( d.token );
+			document.dispatchEvent( new CustomEvent( 'lu3g:hold-released' ) );
+		} ).catch( function () {} ); // se non riesce, il blocco scade comunque da solo
+	}
+
 	function addDays( ymd, n ) {
 		var d = new Date( ymd + 'T12:00:00Z' );
 		d.setUTCDate( d.getUTCDate() + n );
@@ -553,6 +597,7 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify( data )
 			} ).then( function ( r ) {
+				hold.save( r.token );
 				if ( r.client_secret ) {
 					submit.removeAttribute( 'aria-busy' );
 					openPayment( r );
@@ -605,6 +650,7 @@
 
 		function closePayment( message ) {
 			if ( payment ) {
+				hold.clear( payment.token );
 				clearInterval( payment.timer );
 				if ( payment.checkout ) {
 					try {
@@ -698,11 +744,18 @@
 		render();
 		lastN = monthsShown();
 		loadBusy();
+		document.addEventListener( 'lu3g:hold-released', function () {
+			if ( ! payment ) {
+				delete state.busy[ unitId() ];
+				loadBusy();
+			}
+		} );
 	}
 
 	/* ---------- Pagina di esito ---------- */
 
 	function initResult( box ) {
+		hold.clear( box.getAttribute( 'data-token' ) ); // pagamento concluso o chiuso: il blocco non è più nostro da liberare
 		var title = box.querySelector( '.lu3g-bk-result__title' );
 		var text = box.querySelector( '.lu3g-bk-result__text' );
 		var details = box.querySelector( '.lu3g-bk-result__details' );
@@ -770,6 +823,9 @@
 			}
 		} );
 		document.querySelectorAll( '.lu3g-bk-result' ).forEach( initResult );
+		if ( document.querySelector( '.lu3g-bk' ) ) {
+			releaseOwnHold();
+		}
 	}
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', boot );

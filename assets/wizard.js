@@ -1530,6 +1530,9 @@
 			};
 			saveForResume();
 			api( '/prenota', payload ).then( function ( r ) {
+				if ( window.lu3gHold && r.token ) {
+					window.lu3gHold.save( r.token );
+				}
 				if ( r.client_secret ) {
 					st.submitting = false;
 					openPayment( r );
@@ -1621,6 +1624,9 @@
 		function closePayment( message, keep ) {
 			var payment = st.payment;
 			if ( payment ) {
+				if ( window.lu3gHold ) {
+					window.lu3gHold.clear( payment.token );
+				}
 				clearInterval( payment.timer );
 				if ( payment.checkout ) {
 					try {
@@ -1680,6 +1686,11 @@
 			go( 0, { animate: false, focus: false } );
 		}
 		loadAvailability( 0 );
+		document.addEventListener( 'lu3g:hold-released', function () {
+			if ( ! st.payment ) {
+				loadAvailability( 1 ); // il blocco lasciato da un pagamento interrotto è stato liberato
+			}
+		} );
 	}
 
 	function boot() {

@@ -111,6 +111,18 @@ class LU3G_Booking_Stripe {
 		}
 	}
 
+	/**
+	 * La sessione di pagamento risulta già pagata (o completata)? null se Stripe non risponde.
+	 * Serve a non liberare le date di chi ha appena pagato mentre il webhook è ancora in viaggio.
+	 */
+	public static function session_paid( string $session_id ): ?bool {
+		$res = self::request( 'GET', '/checkout/sessions/' . rawurlencode( $session_id ) );
+		if ( is_wp_error( $res ) ) {
+			return null;
+		}
+		return 'complete' === ( $res['status'] ?? '' ) || 'paid' === ( $res['payment_status'] ?? '' );
+	}
+
 	/** Rimborso totale di un pagamento (payment_intent). */
 	public static function refund( string $payment_intent ) {
 		$res = self::request( 'POST', '/refunds', array( 'payment_intent' => $payment_intent ), 'lu3g-bk-refund-' . $payment_intent );
