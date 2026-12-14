@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1
+- Le email del plugin (conferma all'ospite, rimborso, avvisi al gestore) arrivano con il nome del sito come mittente, per esempio "I Pomi", invece di "WordPress". Se un plugin SMTP imposta già un nome, resta quello.
+
 ## 0.8.0
 - **Prezzi e soggiorno** nella scheda Calendario: si scelgono le notti (dal calendario o dai campi) e si scrivono prezzo a notte, notti minime e/o notti massime. I campi vuoti restano come sono. Le modifiche vanno nel calendario di Beds24 e da lì ad Airbnb e Booking.com, come se si scrivessero in Beds24.
 - Nel calendario ogni giorno mostra il prezzo a notte letto da Beds24; passando sopra un giorno si vedono anche notti minime e massime.

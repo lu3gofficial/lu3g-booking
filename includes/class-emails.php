@@ -30,7 +30,7 @@ class LU3G_Booking_Emails {
 		$lines[] = 'A presto,';
 		$lines[] = LU3G_Booking_Settings::brand();
 
-		wp_mail( $b['email'], sprintf( 'Prenotazione confermata – %s', $title ), implode( "\n", $lines ) );
+		self::send( $b['email'], sprintf( 'Prenotazione confermata – %s', $title ), implode( "\n", $lines ) );
 
 		self::to_manager( sprintf( 'Nuova prenotazione dal sito – %s', $title ), self::summary( $b ) );
 	}
@@ -47,7 +47,7 @@ class LU3G_Booking_Emails {
 			'',
 			LU3G_Booking_Settings::brand(),
 		) );
-		wp_mail( $b['email'], 'Date non più disponibili – rimborso effettuato', $body );
+		self::send( $b['email'], 'Date non più disponibili – rimborso effettuato', $body );
 	}
 
 	public static function manager_alert( array $b, string $message ): void {
@@ -57,7 +57,7 @@ class LU3G_Booking_Emails {
 	private static function to_manager( string $subject, string $body ): void {
 		$to = LU3G_Booking_Settings::get( 'manager_email' );
 		if ( $to ) {
-			wp_mail( $to, $subject, $body );
+			self::send( $to, $subject, $body );
 		}
 	}
 
@@ -71,6 +71,19 @@ class LU3G_Booking_Emails {
 			sprintf( 'Pagamento: %s %s · Channel manager: %s', $b['provider'], $b['payment_ref'], $b['channel_ref'] ),
 			$b['notes'] ? 'Messaggio: ' . $b['notes'] : '',
 		) );
+	}
+
+	/**
+	 * Invia con il nome del sito come mittente: senza, WordPress scrive "WordPress".
+	 * Un nome già impostato da un plugin SMTP resta com'è.
+	 */
+	private static function send( string $to, string $subject, string $body ): void {
+		$name = static function ( $current ) {
+			return ( '' === (string) $current || 'WordPress' === $current ) ? LU3G_Booking_Settings::brand() : $current;
+		};
+		add_filter( 'wp_mail_from_name', $name, 20 );
+		wp_mail( $to, $subject, $body );
+		remove_filter( 'wp_mail_from_name', $name, 20 );
 	}
 
 	private static function date( string $ymd ): string {
