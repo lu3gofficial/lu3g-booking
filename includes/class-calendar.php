@@ -15,6 +15,7 @@ defined( 'ABSPATH' ) || exit;
 class LU3G_Booking_Calendar {
 
 	const MAX_NIGHTS = 366;
+	const MIN_PRICE  = 10; // minimo di Airbnb, in euro
 
 	public static function init(): void {
 		add_action( 'admin_post_lu3g_booking_block', array( __CLASS__, 'handle_block' ) );
@@ -144,6 +145,18 @@ class LU3G_Booking_Calendar {
 		endif;
 		?>
 
+		<?php
+		// prezzi sotto il minimo di Airbnb: Beds24 non riesce più ad aggiornare Airbnb (nemmeno blocchi e prenotazioni)
+		$low = array_keys( array_filter( $rates, static fn( $r ) => is_array( $r ) && null !== $r['price'] && (float) $r['price'] < self::MIN_PRICE ) );
+		$low = array_values( array_filter( $low, static fn( $d ) => $d >= $today ) );
+		if ( $low ) {
+			echo '<p class="lu3g-flash is-error">' . esc_html( sprintf(
+				__( 'Attenzione: prezzo sotto i %1$d € il %2$s. Airbnb rifiuta questi prezzi e insieme scarta anche blocchi e prenotazioni: correggilo con "Prezzi e soggiorno".', 'lu3g-booking' ),
+				self::MIN_PRICE,
+				implode( ', ', array_map( static fn( $d ) => wp_date( 'j M Y', strtotime( $d . ' 12:00:00' ) ), array_slice( $low, 0, 8 ) ) ) . ( count( $low ) > 8 ? '…' : '' )
+			) ) . '</p>';
+		}
+		?>
 		<div class="lu3g-cal-legend">
 			<span><i class="lu3g-cal-sw is-free"></i><?php esc_html_e( 'Libera', 'lu3g-booking' ); ?></span>
 			<span><i class="lu3g-cal-sw is-booked"></i><?php esc_html_e( 'Prenotata', 'lu3g-booking' ); ?></span>
@@ -196,11 +209,11 @@ class LU3G_Booking_Calendar {
 						<label><span><?php esc_html_e( 'Ultima notte', 'lu3g-booking' ); ?></span><input type="date" name="ultima" min="<?php echo esc_attr( $today ); ?>" required></label>
 					</div>
 					<div class="lu3g-cal-dates lu3g-cal-dates--3">
-						<label><span><?php esc_html_e( 'Prezzo a notte (€)', 'lu3g-booking' ); ?></span><input type="number" name="prezzo" min="1" max="100000" step="0.01" inputmode="decimal" placeholder="<?php esc_attr_e( 'invariato', 'lu3g-booking' ); ?>"></label>
+						<label><span><?php esc_html_e( 'Prezzo a notte (€)', 'lu3g-booking' ); ?></span><input type="number" name="prezzo" min="<?php echo (int) self::MIN_PRICE; ?>" max="100000" step="0.01" inputmode="decimal" placeholder="<?php esc_attr_e( 'invariato', 'lu3g-booking' ); ?>"></label>
 						<label><span><?php esc_html_e( 'Notti minime', 'lu3g-booking' ); ?></span><input type="number" name="minimo" min="1" max="365" step="1" placeholder="<?php esc_attr_e( 'invariate', 'lu3g-booking' ); ?>"></label>
 						<label><span><?php esc_html_e( 'Notti massime', 'lu3g-booking' ); ?></span><input type="number" name="massimo" min="0" max="365" step="1" placeholder="<?php esc_attr_e( 'invariate', 'lu3g-booking' ); ?>"></label>
 					</div>
-					<p class="lu3g-help"><?php esc_html_e( 'Notti minime e massime valgono per gli arrivi in quei giorni. Notti massime 0 = nessun limite.', 'lu3g-booking' ); ?></p>
+					<p class="lu3g-help"><?php esc_html_e( 'Notti minime e massime valgono per gli arrivi in quei giorni. Notti massime 0 = nessun limite. Prezzo minimo 10 € (limite di Airbnb).', 'lu3g-booking' ); ?></p>
 					<p><button class="button button-primary"><?php esc_html_e( 'Salva prezzi e soggiorno', 'lu3g-booking' ); ?></button></p>
 				</form>
 			</div>
@@ -474,6 +487,11 @@ class LU3G_Booking_Calendar {
 		if ( '' !== $raw['price'] ) {
 			if ( ! is_numeric( $raw['price'] ) || (float) $raw['price'] < 1 || (float) $raw['price'] > 100000 ) {
 				self::done( 'error', __( 'Prezzo non valido: scrivi un importo in euro, per esempio 120 o 135,50.', 'lu3g-booking' ), $unit, $month );
+			}
+			// Airbnb rifiuta prezzi sotto 10 € e, per un solo giorno sbagliato, scarta TUTTO l'aggiornamento di Beds24
+			// (anche blocchi e prenotazioni): le date restavano aperte su Airbnb (0.10.1)
+			if ( (float) $raw['price'] < self::MIN_PRICE ) {
+				self::done( 'error', sprintf( __( 'Prezzo troppo basso: Airbnb non accetta meno di %d € a notte e, se ne riceve uno, rifiuta anche i blocchi e le prenotazioni mandati da Beds24 insieme. Scrivi almeno %d €.', 'lu3g-booking' ), self::MIN_PRICE, self::MIN_PRICE ), $unit, $month );
 			}
 			$fields['price'] = round( (float) $raw['price'], 2 );
 		}
