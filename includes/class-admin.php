@@ -4,6 +4,8 @@
  * Rimborsi e modifiche delle prenotazioni si fanno da Stripe/PayPal e Beds24; dal pannello si annullano
  * le prenotazioni del sito e si bloccano o sbloccano le date (Calendario, dalla 0.6.0).
  * Delle chiavi mostra solo SE sono presenti, mai il loro valore.
+ * Dalla 0.9.0 le stesse pagine (tranne Impostazioni) si aprono anche nel sito: vedi LU3G_Booking_Dashboard.
+ * Con self::$front a true indirizzi, moduli e testata puntano alla dashboard invece che a wp-admin.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -11,7 +13,12 @@ defined( 'ABSPATH' ) || exit;
 class LU3G_Booking_Admin {
 
 	const SLUG = 'lu3g-booking';
-	const CAP  = 'manage_options';
+	// prenotazioni, calendario e registro: amministratori ed editori (vedi LU3G_Booking_Dashboard::map_cap)
+	const CAP          = 'lu3g_manage_bookings';
+	const SETTINGS_CAP = 'manage_options';
+
+	/** true mentre si disegna la dashboard nel sito (o si gestisce un modulo inviato da lì). */
+	public static bool $front = false;
 
 	public static function init(): void {
 		// priorità 20: il menu Dimore esiste già, così la voce si mette subito sotto
@@ -24,15 +31,39 @@ class LU3G_Booking_Admin {
 		add_filter( 'parent_file', array( __CLASS__, 'parent_file' ) );
 	}
 
-	/** Pagine del pannello: suffisso dello slug => [ titolo, funzione ]. */
+	/** Pagine del pannello: suffisso dello slug => [ titolo, funzione, permesso ]. */
 	private static function pages(): array {
 		return array(
-			''          => array( __( 'Panoramica', 'lu3g-booking' ), 'page_dashboard' ),
-			'-list'     => array( __( 'Prenotazioni', 'lu3g-booking' ), 'page_list' ),
-			'-calendar' => array( __( 'Calendario', 'lu3g-booking' ), 'page_calendar' ),
-			'-settings' => array( __( 'Impostazioni', 'lu3g-booking' ), 'page_settings' ),
-			'-log'      => array( __( 'Registro', 'lu3g-booking' ), 'page_log' ),
+			''          => array( __( 'Panoramica', 'lu3g-booking' ), 'page_dashboard', self::CAP ),
+			'-list'     => array( __( 'Prenotazioni', 'lu3g-booking' ), 'page_list', self::CAP ),
+			'-calendar' => array( __( 'Calendario', 'lu3g-booking' ), 'page_calendar', self::CAP ),
+			'-settings' => array( __( 'Impostazioni', 'lu3g-booking' ), 'page_settings', self::SETTINGS_CAP ),
+			'-log'      => array( __( 'Registro', 'lu3g-booking' ), 'page_log', self::CAP ),
 		);
+	}
+
+	/** Si sta lavorando per la dashboard nel sito? Vale anche per i moduli inviati da lì (campo lu3g_front). */
+	public static function front(): bool {
+		return self::$front || ! empty( $_REQUEST['lu3g_front'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- sceglie solo dove tornare
+	}
+
+	/** Nei moduli che inviano azioni: dalla dashboard si torna alla dashboard. */
+	public static function form_context(): void {
+		if ( self::front() ) {
+			echo '<input type="hidden" name="lu3g_front" value="1">';
+		}
+	}
+
+	/** Nei moduli di filtro (GET): il campo che dice quale pagina mostrare. */
+	public static function view_field( string $suffix ): void {
+		if ( self::front() ) {
+			$view = LU3G_Booking_Dashboard::view_for( $suffix );
+			if ( '' !== $view ) {
+				echo '<input type="hidden" name="vista" value="' . esc_attr( $view ) . '">';
+			}
+			return;
+		}
+		echo '<input type="hidden" name="page" value="' . esc_attr( self::SLUG . $suffix ) . '">';
 	}
 
 	/**
@@ -66,9 +97,9 @@ class LU3G_Booking_Admin {
 		$badge = $hold ? ' <span class="awaiting-mod">' . (int) $hold . '</span>' : '';
 		foreach ( self::pages() as $suffix => $p ) {
 			if ( '' === $suffix ) {
-				add_menu_page( 'LU3G Booking – ' . $p[0], __( 'Prenotazioni', 'lu3g-booking' ) . $badge, self::CAP, self::SLUG, array( __CLASS__, $p[1] ), 'dashicons-calendar-alt', self::position() );
+				add_menu_page( 'LU3G Booking – ' . $p[0], __( 'Prenotazioni', 'lu3g-booking' ) . $badge, $p[2], self::SLUG, array( __CLASS__, $p[1] ), 'dashicons-calendar-alt', self::position() );
 			} else {
-				add_submenu_page( '', 'LU3G Booking – ' . $p[0], $p[0], self::CAP, self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
+				add_submenu_page( '', 'LU3G Booking – ' . $p[0], $p[0], $p[2], self::SLUG . $suffix, array( __CLASS__, $p[1] ) );
 			}
 		}
 	}
@@ -196,6 +227,7 @@ class LU3G_Booking_Admin {
 			</section>
 		</div>
 
+		<?php if ( ! self::front() ) : ?>
 		<section class="lu3g-card">
 			<header class="lu3g-card__head"><h2><?php esc_html_e( 'Collegamenti', 'lu3g-booking' ); ?></h2></header>
 			<div class="lu3g-kv">
@@ -205,9 +237,11 @@ class LU3G_Booking_Admin {
 				self::kv( __( 'Webhook Stripe', 'lu3g-booking' ), self::copy( rest_url( LU3G_Booking_REST::NS . '/webhook/stripe' ) ) . '<span class="lu3g-help">checkout.session.completed, checkout.session.async_payment_succeeded, checkout.session.async_payment_failed, checkout.session.expired</span>' );
 				self::kv( __( 'Webhook PayPal', 'lu3g-booking' ), self::copy( rest_url( LU3G_Booking_REST::NS . '/webhook/paypal' ) ) );
 				self::kv( __( 'Webhook Beds24', 'lu3g-booking' ), self::copy( rest_url( LU3G_Booking_REST::NS . '/webhook/beds24' ) . '?chiave=…' ) . '<span class="lu3g-help">' . esc_html__( 'Al posto dei puntini va il valore di LU3G_BOOKING_BEDS24_WEBHOOK_KEY (lo inserisce chi ha accesso a wp-config.php).', 'lu3g-booking' ) . '</span>' );
+				self::kv( __( 'Dashboard nel sito', 'lu3g-booking' ), '<a href="' . esc_url( LU3G_Booking_Dashboard::url() ) . '">' . esc_html( LU3G_Booking_Dashboard::url() ) . '</a><span class="lu3g-help">' . esc_html__( 'Le stesse pagine, comode da telefono. La vedono solo amministratori ed editori dopo l\'accesso.', 'lu3g-booking' ) . '</span>' );
 				?>
 			</div>
 		</section>
+		<?php endif; ?>
 		<?php
 		self::close();
 	}
@@ -273,7 +307,7 @@ class LU3G_Booking_Admin {
 		</nav>
 
 		<form class="lu3g-filters" method="get">
-			<input type="hidden" name="page" value="<?php echo esc_attr( self::SLUG . '-list' ); ?>">
+			<?php self::view_field( '-list' ); ?>
 			<?php if ( $status ) : ?>
 				<input type="hidden" name="stato" value="<?php echo esc_attr( $status ); ?>">
 			<?php endif; ?>
@@ -440,6 +474,7 @@ class LU3G_Booking_Admin {
 				<input type="hidden" name="action" value="lu3g_booking_resend">
 				<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
 				<?php wp_nonce_field( 'lu3g_booking_resend_' . (int) $b['id'] ); ?>
+				<?php self::form_context(); ?>
 				<button type="submit" class="button"><?php esc_html_e( 'Reinvia conferma all\'ospite', 'lu3g-booking' ); ?></button>
 				<span class="lu3g-help"><?php echo esc_html( sprintf( __( 'Rimanda a %s l\'email con il riepilogo della prenotazione.', 'lu3g-booking' ), $b['email'] ) ); ?></span>
 			</form>
@@ -465,6 +500,7 @@ class LU3G_Booking_Admin {
 					<input type="hidden" name="action" value="lu3g_booking_cancel">
 					<input type="hidden" name="id" value="<?php echo (int) $b['id']; ?>">
 					<?php wp_nonce_field( 'lu3g_booking_cancel_' . (int) $b['id'] ); ?>
+					<?php self::form_context(); ?>
 					<div class="lu3g-modal__actions">
 						<button type="button" class="button" autofocus onclick="this.closest('dialog').close()"><?php esc_html_e( 'Torna indietro', 'lu3g-booking' ); ?></button>
 						<button type="submit" class="button button-primary lu3g-modal__danger"><?php esc_html_e( 'Sì, annulla', 'lu3g-booking' ); ?></button>
@@ -566,6 +602,10 @@ class LU3G_Booking_Admin {
 				self::field( __( 'Soggiorno minimo', 'lu3g-booking' ), self::input( "{$n}[min_nights]", $s['min_nights'], 'number' ) . ' ' . esc_html__( 'notti', 'lu3g-booking' ) );
 				self::field( __( 'Prenotabile fino a', 'lu3g-booking' ), self::input( "{$n}[max_days_ahead]", $s['max_days_ahead'], 'number' ) . ' ' . esc_html__( 'giorni da oggi', 'lu3g-booking' ), __( 'Il calendario mostra al massimo 13 mesi.', 'lu3g-booking' ) );
 				self::field( __( 'Blocco delle date', 'lu3g-booking' ), self::input( "{$n}[hold_minutes]", $s['hold_minutes'], 'number' ) . ' ' . esc_html__( 'minuti', 'lu3g-booking' ), __( 'Quanto restano bloccate le date mentre l\'ospite paga. Minimo 30 (limite di Stripe).', 'lu3g-booking' ) );
+				self::section( __( 'Dashboard prenotazioni nel sito', 'lu3g-booking' ) );
+				self::field( __( 'Indirizzo', 'lu3g-booking' ), '<a href="' . esc_url( LU3G_Booking_Dashboard::url() ) . '">' . esc_html( LU3G_Booking_Dashboard::url() ) . '</a>', __( 'Panoramica, prenotazioni, calendario e registro, comodi da telefono. Solo amministratori ed editori dopo l\'accesso: per gli altri la pagina non esiste.', 'lu3g-booking' ) );
+				self::field( __( 'Pulsante nel menu', 'lu3g-booking' ), self::toggle( "{$n}[dashboard_menu]", (bool) $s['dashboard_menu'], __( 'Mostra "Dashboard prenotazioni" nel menu del sito', 'lu3g-booking' ), __( 'solo a chi può usare la dashboard', 'lu3g-booking' ) ), __( 'Per amministratori ed editori il pulsante indicato qui sotto cambia testo e porta alla dashboard. I visitatori vedono il menu di sempre.', 'lu3g-booking' ) );
+				self::field( __( 'Pulsante da sostituire', 'lu3g-booking' ), self::input( "{$n}[dashboard_selector]", $s['dashboard_selector'] ), __( 'Selettore CSS dei pulsanti del menu (anche quello da telefono). Di solito non va cambiato.', 'lu3g-booking' ) );
 				?>
 			<?php elseif ( 'pagamenti' === $tab ) : ?>
 				<?php
@@ -828,6 +868,15 @@ class LU3G_Booking_Admin {
 	}
 
 	public static function open( string $title, string $back = '' ): void {
+		if ( self::front() ) {
+			// nella dashboard testata e sezioni le disegna LU3G_Booking_Dashboard
+			echo '<div class="lu3g-admin lu3g-admin--front"><header class="lu3g-head"><h1 class="lu3g-head__title">';
+			if ( $back ) {
+				echo '<a class="lu3g-back" href="' . esc_url( $back ) . '" aria-label="' . esc_attr__( 'Indietro', 'lu3g-booking' ) . '">←</a>';
+			}
+			echo esc_html( $title ) . '</h1></header>';
+			return;
+		}
 		echo '<div class="wrap lu3g-admin">';
 		echo '<header class="lu3g-head"><div class="lu3g-head__brand"><span class="lu3g-logo" aria-hidden="true"></span><span>LU3G Booking</span></div>';
 		echo '<h1 class="lu3g-head__title">';
@@ -841,9 +890,13 @@ class LU3G_Booking_Admin {
 		$current = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- solo lettura
 		echo '<nav class="lu3g-nav" aria-label="' . esc_attr__( 'Sezioni di LU3G Booking', 'lu3g-booking' ) . '">';
 		foreach ( self::pages() as $suffix => $p ) {
+			if ( ! current_user_can( $p[2] ) ) {
+				continue;
+			}
 			$on = ( self::SLUG . $suffix ) === $current;
 			echo '<a class="lu3g-nav__item' . ( $on ? ' is-active' : '' ) . '" href="' . esc_url( self::url( $suffix ) ) . '"' . ( $on ? ' aria-current="page"' : '' ) . '>' . esc_html( $p[0] ) . '</a>';
 		}
+		echo '<a class="lu3g-nav__item lu3g-nav__site" href="' . esc_url( LU3G_Booking_Dashboard::url() ) . '">' . esc_html__( 'Apri nel sito', 'lu3g-booking' ) . ' ↗</a>';
 		echo '</nav>';
 	}
 
@@ -928,8 +981,11 @@ class LU3G_Booking_Admin {
 		) ) . '</nav>';
 	}
 
-	private static function url( string $suffix = '', array $args = array() ): string {
+	public static function url( string $suffix = '', array $args = array() ): string {
 		$args = array_filter( $args, static fn( $v ) => null !== $v && '' !== $v );
+		if ( self::front() && '-settings' !== $suffix ) {
+			return LU3G_Booking_Dashboard::url( LU3G_Booking_Dashboard::view_for( $suffix ), $args );
+		}
 		return add_query_arg( array_merge( array( 'page' => self::SLUG . $suffix ), $args ), admin_url( 'admin.php' ) );
 	}
 

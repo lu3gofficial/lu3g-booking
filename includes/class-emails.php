@@ -167,7 +167,7 @@ class LU3G_Booking_Emails {
 		if ( ! empty( $b['notes'] ) ) {
 			$blocks[] = array( 'quote', 'Messaggio dell\'ospite', (string) $b['notes'] );
 		}
-		$blocks[] = array( 'button', 'Apri la prenotazione', add_query_arg( array( 'page' => 'lu3g-booking-list', 'id' => (int) $b['id'] ), admin_url( 'admin.php' ) ) );
+		$blocks[] = array( 'button', 'Apri la prenotazione', LU3G_Booking_Dashboard::url( 'prenotazioni', array( 'id' => (int) $b['id'] ) ) );
 
 		self::send(
 			$to,

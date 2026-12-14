@@ -138,6 +138,7 @@
 .lu3g-table tbody tr:hover td { background: #fafafa; }
 .lu3g-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .lu3g-table--log tr.is-error td { background: #fff8f8; }
+.lu3g-table--log .c-msg { overflow-wrap: anywhere; } /* riferimenti lunghi (cs_test_…, pi_…) vanno a capo */
 @media (max-width: 782px) {
 	.lu3g-table thead { display: none; }
 	.lu3g-table tr { display: grid; grid-template-columns: 1fr auto; padding: 10px 14px; border-bottom: 1px solid var(--l-line); }
@@ -151,11 +152,12 @@
 /* Dettaglio */
 .lu3g-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: -6px 0 18px; }
 .lu3g-timeline { margin: 0; padding: 0 0 0 18px; list-style: none; border-left: 2px solid var(--l-line); }
-.lu3g-timeline li { position: relative; display: grid; grid-template-columns: 150px 1fr; gap: 12px; margin: 0; padding: 6px 0; font-size: 13px; }
+.lu3g-timeline li { position: relative; display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 12px; margin: 0; padding: 6px 0; font-size: 13px; }
 .lu3g-timeline li::before { content: ""; position: absolute; left: -26px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--l-bg); border: 2px solid #a7aaad; }
 .lu3g-timeline li.is-warning::before { border-color: #d48a00; }
 .lu3g-timeline li.is-error::before { border-color: var(--l-red); background: var(--l-red); }
 .lu3g-timeline time { color: var(--l-muted); }
+.lu3g-timeline li > span { min-width: 0; overflow-wrap: anywhere; } /* codici lunghi (cs_live_…) vanno a capo */
 
 /* Impostazioni */
 .lu3g-tabs { display: flex; gap: 4px; margin-bottom: -1px; position: relative; z-index: 1; overflow-x: auto; }
@@ -348,7 +350,7 @@
 	/* registro: data e numero in alto, messaggio sotto */
 	.lu3g-table--log tr {
 		display: grid;
-		grid-template-columns: auto auto 1fr;
+		grid-template-columns: auto auto minmax(0, 1fr);
 		grid-template-areas: "dot when ref" "msg msg msg";
 		align-items: center;
 		gap: 4px 8px;
@@ -360,13 +362,13 @@
 	.lu3g-table--log .c-dot .lu3g-dot { margin: 0; }
 	.lu3g-table--log .c-when { grid-area: when; font-size: 12.5px; }
 	.lu3g-table--log .c-ref { grid-area: ref; justify-self: end; font-size: 13px; }
-	.lu3g-table--log .c-msg { grid-area: msg; line-height: 1.45; }
+	.lu3g-table--log .c-msg { grid-area: msg; min-width: 0; line-height: 1.45; }
 
 	.lu3g-pages .page-numbers { min-width: 40px; height: 40px; }
 
 	/* scheda della prenotazione */
 	.lu3g-detail-head { margin: 0 0 14px; gap: 8px; }
-	.lu3g-timeline li { grid-template-columns: 1fr; gap: 0; padding: 8px 0; font-size: 14px; }
+	.lu3g-timeline li { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 8px 0; font-size: 14px; }
 	.lu3g-timeline time { font-size: 12px; }
 	.lu3g-cancel { display: grid; gap: 8px; }
 	.lu3g-resend { display: grid; gap: 8px; }
@@ -422,3 +424,7 @@
 .lu3g-cal-day small { font-size: 10px; font-weight: 400; opacity: .75; }
 .lu3g-cal-dates--3 { grid-template-columns: repeat(3, 1fr); margin-top: 12px; }
 @media (max-width: 600px) { .lu3g-cal-dates--3 { grid-template-columns: 1fr 1fr; } }
+
+/* Collegamento alla dashboard nel sito (0.9.0) */
+.lu3g-nav__item.lu3g-nav__site { margin-left: auto; border-style: dashed; color: var(--l-muted); }
+@media (max-width: 782px) { .lu3g-nav__item.lu3g-nav__site { margin-left: 0; } }

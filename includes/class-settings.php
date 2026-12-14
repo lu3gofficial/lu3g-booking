@@ -46,6 +46,9 @@ class LU3G_Booking_Settings {
 			'privacy_url'         => '',
 			'contact_url'         => '',            // pagina "Scrivici" mostrata negli errori del modulo (vuoto = nessun link)
 			'layout'              => 'wizard',      // wizard (procedura guidata in 4 passi) | classic (modulo su una pagina)
+			// Dashboard nel sito (0.9.0): per amministratori ed editori il pulsante del menu porta alla dashboard
+			'dashboard_menu'      => 1,
+			'dashboard_selector'  => '[data-elementor-type="header"] a[href*="disponibilit"], [data-elementor-type="header"] a[href*="availability"], .site-header a[href*="disponibilit"], a.lu3g-mm__cta',
 			// Aspetto del modulo (si possono anche sovrascrivere le variabili CSS --lu3g-bk-*).
 			'color_accent'        => '#292824',     // inchiostro: con il bianco sopra contrasto 15:1
 			'color_text'          => '#2b2b27',
@@ -187,6 +190,13 @@ class LU3G_Booking_Settings {
 		}
 		if ( $has( 'tax_per_night' ) ) {
 			$out['tax_per_night'] = max( 0, round( (float) str_replace( ',', '.', (string) $in['tax_per_night'] ), 2 ) );
+		}
+		if ( 'generale' === ( $in['_tab'] ?? '' ) ) {
+			$out['dashboard_menu'] = empty( $in['dashboard_menu'] ) ? 0 : 1;
+		}
+		if ( $has( 'dashboard_selector' ) ) {
+			// un selettore CSS: niente tag, graffe, punti e virgola o barre rovesciate
+			$out['dashboard_selector'] = trim( str_replace( array( '<', '{', '}', ';', '\\' ), '', sanitize_text_field( (string) $in['dashboard_selector'] ) ) );
 		}
 		if ( 'pagamenti' === ( $in['_tab'] ?? '' ) ) {
 			$out['stripe_enabled'] = empty( $in['stripe_enabled'] ) ? 0 : 1;

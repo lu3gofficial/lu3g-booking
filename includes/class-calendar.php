@@ -39,7 +39,7 @@ class LU3G_Booking_Calendar {
 	}
 
 	private static function url( array $args = array() ): string {
-		return add_query_arg( array_filter( array_merge( array( 'page' => LU3G_Booking_Admin::SLUG . '-calendar' ), $args ) ), admin_url( 'admin.php' ) );
+		return LU3G_Booking_Admin::url( '-calendar', $args ); // wp-admin o dashboard nel sito (0.9.0)
 	}
 
 	private static function is_date( string $d ): bool {
@@ -102,7 +102,7 @@ class LU3G_Booking_Calendar {
 		}
 		?>
 		<form class="lu3g-filters" method="get">
-			<input type="hidden" name="page" value="<?php echo esc_attr( LU3G_Booking_Admin::SLUG . '-calendar' ); ?>">
+			<?php LU3G_Booking_Admin::view_field( '-calendar' ); ?>
 			<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
 			<select name="alloggio" onchange="this.form.submit()">
 				<?php foreach ( $units as $uid => $title ) : ?>
@@ -147,6 +147,7 @@ class LU3G_Booking_Calendar {
 					<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
 					<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
 					<?php wp_nonce_field( 'lu3g_booking_block' ); ?>
+					<?php LU3G_Booking_Admin::form_context(); ?>
 					<div class="lu3g-card__head"><h2><?php esc_html_e( 'Blocca date', 'lu3g-booking' ); ?></h2></div>
 					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Clicca la prima e l\'ultima notte da chiudere nel calendario, oppure scegli le date qui sotto. Le date si chiudono nel sito, in Beds24 e sui portali collegati.', 'lu3g-booking' ); ?></p>
 					<div class="lu3g-cal-dates">
@@ -163,6 +164,7 @@ class LU3G_Booking_Calendar {
 					<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
 					<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
 					<?php wp_nonce_field( 'lu3g_booking_prices' ); ?>
+					<?php LU3G_Booking_Admin::form_context(); ?>
 					<div class="lu3g-card__head"><h2><?php esc_html_e( 'Prezzi e soggiorno', 'lu3g-booking' ); ?></h2></div>
 					<p class="lu3g-help lu3g-help--block"><?php esc_html_e( 'Scegli le notti (anche dal calendario) e scrivi solo quello che vuoi cambiare: i campi vuoti restano come sono. Le modifiche vanno in Beds24 e da lì ad Airbnb e Booking.com.', 'lu3g-booking' ); ?></p>
 					<div class="lu3g-cal-dates">
@@ -201,6 +203,7 @@ class LU3G_Booking_Calendar {
 											<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
 											<input type="hidden" name="ref" value="<?php echo esc_attr( $b['id'] ); ?>">
 											<?php wp_nonce_field( 'lu3g_booking_unblock_' . $b['id'] ); ?>
+											<?php LU3G_Booking_Admin::form_context(); ?>
 											<button class="button button-small"><?php esc_html_e( 'Sblocca', 'lu3g-booking' ); ?></button>
 										</form>
 									<?php endif; ?>

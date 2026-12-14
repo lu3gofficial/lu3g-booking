@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+- **Dashboard prenotazioni nel sito** all'indirizzo `/gestione/`: Panoramica, Prenotazioni (con scheda, annulla e rimborsa, reinvio della conferma), Calendario (blocchi, prezzi e notti minime/massime) e Registro, in una pagina veloce senza tema, pensata per il telefono (sezioni in basso a portata di pollice) e comoda anche da computer.
+- La vedono solo amministratori ed editori, con gli stessi poteri: chi non ha fatto l'accesso va alla pagina di login, chi ha fatto l'accesso senza permesso riceve "pagina non trovata". La pagina non entra nelle cache né nei motori di ricerca. Le Impostazioni restano in wp-admin, solo per gli amministratori.
+- Gli editori possono usare anche le pagine Prenotazioni, Calendario e Registro in wp-admin.
+- Pulsante nel menu del sito: per amministratori ed editori "Richiedi disponibilità" diventa "Dashboard prenotazioni" (anche nel menu da telefono). I visitatori vedono il menu di sempre. Si spegne o si cambia in Impostazioni → Generale → Dashboard prenotazioni nel sito.
+- Voce "Dashboard prenotazioni" anche nella barra nera di WordPress, e "Apri nel sito" tra le schede del pannello.
+- Il pulsante "Apri la prenotazione" nell'email al gestore apre la scheda nella dashboard.
+- Registro e cronologia: i codici lunghi (cs_live_…, pi_…) vanno a capo invece di allargare la pagina su telefono (era la correzione 0.7.1 non ancora pubblicata).
+
 ## 0.8.4
 - Pagamento interrotto: se l'ospite aggiorna la pagina, chiude la finestra di pagamento o torna al modulo senza aver pagato, le date che stava tenendo si liberano subito (sul sito e in Beds24) invece di restare bloccate fino alla scadenza di 30 minuti. Il calendario si aggiorna da solo.
 - Prima di liberare le date il plugin chiede a Stripe se il pagamento è già stato fatto: se sì, o se Stripe non risponde, le date restano tenute e la prenotazione si conferma normalmente.

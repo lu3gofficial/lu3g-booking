@@ -1,0 +1,116 @@
+/* LU3G Booking – dashboard prenotazioni nel sito (0.9.0).
+ * Pagina a sé, senza tema: qui ci sono le basi che in wp-admin dà WordPress (caratteri, pulsanti,
+ * campi, avvisi) più la barra in alto e, su telefono, le sezioni in basso a portata di pollice.
+ * Le pagine usano gli stessi stili del pannello (admin.css). */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body.lu3g-dash {
+	--d-accent: #292824;
+	--d-bg: #f4f3ef;
+	--d-bar-h: 60px;
+	--d-tab-h: 64px;
+	margin: 0;
+	min-height: 100vh;
+	background: var(--d-bg);
+	color: #1d2327;
+	font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	-webkit-font-smoothing: antialiased;
+}
+.lu3g-dash a { color: inherit; }
+.lu3g-dash h1, .lu3g-dash h2, .lu3g-dash h3 { color: inherit; }
+.lu3g-dash table { border-collapse: collapse; width: 100%; }
+.lu3g-dash img, .lu3g-dash svg { max-width: 100%; }
+
+/* Barra in alto */
+.lu3g-dash__bar {
+	position: sticky; top: 0; z-index: 30;
+	display: flex; align-items: center; gap: 16px;
+	min-height: var(--d-bar-h);
+	padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+	padding-top: max(8px, env(safe-area-inset-top));
+	background: var(--d-accent); color: #fff;
+}
+.lu3g-dash__brand { display: grid; line-height: 1.15; text-decoration: none; color: #fff !important; min-width: 0; }
+.lu3g-dash__name { font-weight: 650; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lu3g-dash__app { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+.lu3g-dash__tabs { display: flex; gap: 4px; margin-left: auto; }
+.lu3g-dash__tabs a { display: inline-flex; align-items: center; min-height: 38px; padding: 0 14px; border-radius: 999px; color: rgba(255,255,255,.78) !important; text-decoration: none; font-weight: 500; }
+.lu3g-dash__tabs a:hover { color: #fff !important; background: rgba(255,255,255,.1); }
+.lu3g-dash__tabs a.is-active { background: #fff; color: var(--d-accent) !important; }
+
+/* Menu dell'utente */
+.lu3g-dash__menu { position: relative; }
+.lu3g-dash__menu > summary { list-style: none; cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+.lu3g-dash__menu > summary::-webkit-details-marker { display: none; }
+.lu3g-dash__menu > summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.lu3g-dash__avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.16); font-weight: 650; }
+.lu3g-dash__drop { position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px; padding: 6px; background: #fff; color: #1d2327; border-radius: 12px; box-shadow: 0 16px 40px rgba(0,0,0,.18); }
+.lu3g-dash__drop a { display: block; padding: 11px 12px; border-radius: 8px; text-decoration: none; }
+.lu3g-dash__drop a:hover { background: #f4f3ef; }
+.lu3g-dash__who { margin: 0; padding: 8px 12px 10px; border-bottom: 1px solid #eee; margin-bottom: 4px; font-size: 13px; color: #646970; }
+
+/* Contenuto */
+.lu3g-dash__main { max-width: 1240px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left)); }
+.lu3g-dash .lu3g-admin { max-width: none; --l-accent: var(--d-accent); }
+.lu3g-dash .lu3g-head { margin: 4px 0 18px; }
+
+/* Sezioni in basso (solo telefono) */
+.lu3g-dash__bottom { display: none; }
+
+@media (max-width: 782px) {
+	.lu3g-dash__tabs { display: none; }
+	.lu3g-dash__menu { margin-left: auto; }
+	.lu3g-dash__main { padding-top: 14px; padding-bottom: calc(var(--d-tab-h) + 28px + env(safe-area-inset-bottom)); }
+	.lu3g-dash__bottom {
+		position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+		display: grid; grid-template-columns: repeat(4, 1fr);
+		padding: 4px max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+		background: rgba(255,255,255,.96);
+		-webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
+		border-top: 1px solid #e2e4e7;
+	}
+	.lu3g-dash__bottom a { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: var(--d-tab-h); color: #7a7e83 !important; text-decoration: none; font-size: 11.5px; font-weight: 500; }
+	.lu3g-dash__bottom a.is-active { color: var(--d-accent) !important; font-weight: 650; }
+	.lu3g-dash__bottom a.is-active svg { stroke-width: 2.1; }
+	/* niente effetto "tocco" grigio di iOS, ma un piccolo segnale */
+	.lu3g-dash__bottom a { -webkit-tap-highlight-color: transparent; }
+	.lu3g-dash__bottom a:active { opacity: .6; }
+	.lu3g-dash .lu3g-modal { margin-bottom: auto; }
+}
+
+/* Basi che in wp-admin dà WordPress: pulsanti */
+.lu3g-dash .button {
+	display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+	min-height: 40px; padding: 0 16px; margin: 0;
+	border: 1px solid #c3c4c7; border-radius: 8px; background: #fff; color: #1d2327;
+	font: inherit; font-size: 14px; font-weight: 500; line-height: 1; text-decoration: none;
+	cursor: pointer; -webkit-appearance: none; appearance: none;
+}
+.lu3g-dash .button:hover { border-color: #8c8f94; background: #f6f7f7; }
+.lu3g-dash .button:focus-visible { outline: 2px solid var(--d-accent); outline-offset: 2px; }
+.lu3g-dash .button-primary { background: var(--d-accent); border-color: var(--d-accent); color: #fff; }
+.lu3g-dash .button-primary:hover { background: #000; border-color: #000; color: #fff; }
+.lu3g-dash .button-small { min-height: 32px; padding: 0 12px; font-size: 13px; }
+
+/* Campi */
+.lu3g-dash input[type="text"], .lu3g-dash input[type="search"], .lu3g-dash input[type="email"],
+.lu3g-dash input[type="number"], .lu3g-dash input[type="date"], .lu3g-dash select, .lu3g-dash textarea {
+	min-height: 42px; padding: 8px 12px; max-width: 100%;
+	border: 1px solid #c3c4c7; border-radius: 8px; background: #fff; color: #1d2327;
+	font: inherit; font-size: 16px; /* 16px: iOS non ingrandisce la pagina quando si tocca il campo */
+}
+.lu3g-dash select { padding-right: 32px; -webkit-appearance: none; appearance: none;
+	background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23646970' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 12px center; }
+.lu3g-dash input:focus, .lu3g-dash select:focus, .lu3g-dash textarea:focus { outline: 2px solid var(--d-accent); outline-offset: 0; border-color: var(--d-accent); }
+.lu3g-dash input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--d-accent); }
+
+/* Avvisi (in wp-admin sono di WordPress) */
+.lu3g-dash .notice { margin: 0 0 16px; padding: 12px 16px; border-radius: 10px; border: 1px solid #c3e6cb; border-left-width: 4px; background: #fff; }
+.lu3g-dash .notice p { margin: 0; }
+.lu3g-dash .notice-success { border-color: #1a7f37; background: #f1f9f3; }
+.lu3g-dash .notice-warning { border-color: #9a5b00; background: #fdf6ea; }
+.lu3g-dash .notice-error { border-color: #b32d2e; background: #fcf0f1; }
+
+/* Finestra di conferma */
+.lu3g-dash dialog { color: inherit; }
