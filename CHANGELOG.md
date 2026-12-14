@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.2
+- Dashboard nel sito: al passaggio del mouse "Annulla prenotazione" diventa rosso con il testo bianco (prima il testo spariva su fondo chiaro), e "Sì, annulla" nella finestra di conferma resta rosso. Gli stili di base dei pulsanti della dashboard non coprono più quelli dei singoli pulsanti.
+
 ## 0.9.1
 - Calendario: mese e anno a tendina accanto all'alloggio, per spostarsi subito lontano nel tempo (le frecce e "Oggi" restano).
 - Calendario più compatto: "Blocca date" e "Prezzi e soggiorno" in un solo riquadro a schede che resta in vista mentre si scorre; l'elenco "In questi due mesi" va sotto il calendario. Le date scelte valgono per tutte e due le schede, e dopo un salvataggio dei prezzi si torna sulla scheda dei prezzi.
