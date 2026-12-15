@@ -364,6 +364,7 @@ class LU3G_Booking_Admin {
 			<?php endif; ?>
 		</form>
 
+		<div data-lu3g-results>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-bulk" id="lu3g-bulk">
 			<input type="hidden" name="action" value="lu3g_booking_bulk">
 			<input type="hidden" name="op" value="<?php echo $trash ? 'restore' : 'trash'; ?>">
@@ -426,26 +427,63 @@ class LU3G_Booking_Admin {
 				</tbody>
 			</table>
 		</div>
+		<?php
+		self::pagination( $total, $per, $paged );
+		?>
+		</div>
 		<script>
 		( function () {
-			var f = document.getElementById( 'lu3g-bulk' );
-			if ( ! f || ! f.querySelector( '[data-bulk-all]' ) ) { return; }
-			var all = f.querySelector( '[data-bulk-all]' ), go = f.querySelector( '[data-bulk-go]' ), out = f.querySelector( '[data-bulk-count]' );
+			// Cestino: selezione multipla (delegata, così funziona anche dopo la ricerca dal vivo).
 			var items = function () { return Array.prototype.slice.call( document.querySelectorAll( '[data-bulk-item]:not(:disabled)' ) ); };
 			function sync() {
+				var all = document.querySelector( '[data-bulk-all]' ), go = document.querySelector( '[data-bulk-go]' ), out = document.querySelector( '[data-bulk-count]' );
+				if ( ! all ) { return; }
 				var on = items().filter( function ( c ) { return c.checked; } ).length;
 				go.disabled = ! on;
 				out.textContent = on ? on + ( 1 === on ? ' selezionata' : ' selezionate' ) : '';
 				all.checked = on > 0 && on === items().length;
 				all.indeterminate = on > 0 && on < items().length;
 			}
-			all.addEventListener( 'change', function () { items().forEach( function ( c ) { c.checked = all.checked; } ); sync(); } );
-			document.addEventListener( 'change', function ( e ) { if ( e.target.matches && e.target.matches( '[data-bulk-item]' ) ) { sync(); } } );
+			document.addEventListener( 'change', function ( e ) {
+				var t = e.target;
+				if ( ! t.matches ) { return; }
+				if ( t.matches( '[data-bulk-all]' ) ) { items().forEach( function ( c ) { c.checked = t.checked; } ); }
+				if ( t.matches( '[data-bulk-all],[data-bulk-item]' ) ) { sync(); }
+			} );
 			sync();
+
+			// Ricerca dal vivo (0.10.12): l'elenco si aggiorna mentre scrivi, senza premere Invio.
+			var form = document.querySelector( '.lu3g-filters' ), box = document.querySelector( '[data-lu3g-results]' );
+			if ( ! form || ! box || ! window.fetch || ! window.DOMParser ) { return; }
+			var q = form.querySelector( 'input[name="q"]' ), timer = null, seq = 0;
+			function url() {
+				var p = new URLSearchParams( new FormData( form ) );
+				Array.from( p.keys() ).forEach( function ( k ) { if ( '' === p.get( k ) ) { p.delete( k ); } } );
+				return location.pathname + '?' + p.toString();
+			}
+			function run() {
+				var u = url(), mine = ++seq;
+				box.style.opacity = '.55';
+				fetch( u, { credentials: 'same-origin' } ).then( function ( r ) { return r.text(); } ).then( function ( html ) {
+					if ( mine !== seq ) { return; } // è arrivata una ricerca più recente
+					var doc = new DOMParser().parseFromString( html, 'text/html' );
+					var nb = doc.querySelector( '[data-lu3g-results]' ), np = doc.querySelector( '.lu3g-pills' ), op = document.querySelector( '.lu3g-pills' );
+					if ( ! nb ) { location.href = u; return; }
+					box.innerHTML = nb.innerHTML;
+					if ( np && op ) { op.innerHTML = np.innerHTML; }
+					history.replaceState( null, '', u );
+					box.style.opacity = '';
+					sync();
+				} ).catch( function () { location.href = u; } );
+			}
+			if ( q ) {
+				q.addEventListener( 'input', function () { clearTimeout( timer ); timer = setTimeout( run, 350 ); } );
+			}
+			form.addEventListener( 'change', function ( e ) { if ( 'SELECT' === e.target.tagName ) { clearTimeout( timer ); run(); } } );
+			form.addEventListener( 'submit', function ( e ) { e.preventDefault(); clearTimeout( timer ); run(); } );
 		}() );
 		</script>
 		<?php
-		self::pagination( $total, $per, $paged );
 		self::close();
 	}
 
