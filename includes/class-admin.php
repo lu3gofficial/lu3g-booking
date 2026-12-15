@@ -364,7 +364,7 @@ class LU3G_Booking_Admin {
 			<?php endif; ?>
 		</form>
 
-		<div data-lu3g-results>
+		<div class="lu3g-results" data-lu3g-results>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-bulk" id="lu3g-bulk">
 			<input type="hidden" name="action" value="lu3g_booking_bulk">
 			<input type="hidden" name="op" value="<?php echo $trash ? 'restore' : 'trash'; ?>">
@@ -463,7 +463,8 @@ class LU3G_Booking_Admin {
 			}
 			function run() {
 				var u = url(), mine = ++seq;
-				box.style.opacity = '.55';
+				form.classList.add( 'is-loading' );
+				box.classList.add( 'is-loading' );
 				fetch( u, { credentials: 'same-origin' } ).then( function ( r ) { return r.text(); } ).then( function ( html ) {
 					if ( mine !== seq ) { return; } // è arrivata una ricerca più recente
 					var doc = new DOMParser().parseFromString( html, 'text/html' );
@@ -472,12 +473,13 @@ class LU3G_Booking_Admin {
 					box.innerHTML = nb.innerHTML;
 					if ( np && op ) { op.innerHTML = np.innerHTML; }
 					history.replaceState( null, '', u );
-					box.style.opacity = '';
+					form.classList.remove( 'is-loading' );
+					box.classList.remove( 'is-loading' );
 					sync();
 				} ).catch( function () { location.href = u; } );
 			}
 			if ( q ) {
-				q.addEventListener( 'input', function () { clearTimeout( timer ); timer = setTimeout( run, 350 ); } );
+				q.addEventListener( 'input', function () { form.classList.add( 'is-loading' ); clearTimeout( timer ); timer = setTimeout( run, 350 ); } );
 			}
 			form.addEventListener( 'change', function ( e ) { if ( 'SELECT' === e.target.tagName ) { clearTimeout( timer ); run(); } } );
 			form.addEventListener( 'submit', function ( e ) { e.preventDefault(); clearTimeout( timer ); run(); } );

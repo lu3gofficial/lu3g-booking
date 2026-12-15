@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.13
+- Ricerca dal vivo: mentre carica compare una rotellina nella casella di ricerca e una barra animata sopra l'elenco, che si attenua finché arrivano i risultati.
+
 ## 0.10.12
 - **Ricerca dal vivo** nelle Prenotazioni: l'elenco si aggiorna mentre scrivi (nome, email, telefono o numero), senza premere Invio. Anche le tendine Alloggio e Date filtrano subito. I conteggi degli stati e l'indirizzo della pagina si aggiornano insieme.
 
