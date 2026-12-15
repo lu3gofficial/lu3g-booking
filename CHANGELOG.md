@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.7
+- Il riquadro **"Airbnb e Booking.com"** è in cima al Calendario, sempre visibile, con il pulsante **"Aggiorna ora tutti gli alloggi"**: rimanda a Beds24 prezzi e soggiorno dei prossimi 12 mesi di ogni alloggio e Beds24 li rinvia subito ad Airbnb e Booking.com insieme alla disponibilità.
+- **Aggiornamento automatico**: dallo stesso riquadro si sceglie ogni quanto farlo da solo (spento, ogni ora, 3, 6, 12 o 24 ore; di partenza ogni 6 ore). Ogni aggiornamento, manuale o automatico, finisce nel Registro, e il riquadro mostra l'ultimo con data e ora.
+- Un alloggio con un prezzo sotto i 10 € non viene rimandato (Airbnb rifiuterebbe tutto) e il riquadro lo segnala in rosso; gli altri alloggi si aggiornano lo stesso.
+- Tolto l'avviso rosso separato sui prezzi sotto i 10 €: ora è nel riquadro e copre 12 mesi invece dei due mostrati.
+- Costo: due chiamate API per alloggio a ogni aggiornamento, ben dentro il limite di Beds24 (100 ogni 5 minuti).
+
 ## 0.10.6
 - Calendario: nuovo riquadro **"Sincronizzazione con Airbnb"**. Legge da Beds24 i prossimi 12 mesi e segnala quello che fa rifiutare gli aggiornamenti ad Airbnb: prezzi sotto i 10 €, notti senza prezzo, notti massime diverse dal solito (es. un 5 rimasto da una prova in mezzo a 30). Verde se è tutto a posto, rosso (e aperto) se c'è un prezzo che Airbnb rifiuta.
 - Pulsante **"Rimanda i prossimi 12 mesi"**: rilegge prezzi, notti minime e massime da Beds24 e li riscrive uguali, così Beds24 li rinvia ad Airbnb e Booking.com (come il pulsante "Update" della pagina Airbnb di Beds24). Resta disattivato finché c'è un prezzo sotto i 10 €. L'operazione finisce nel Registro.

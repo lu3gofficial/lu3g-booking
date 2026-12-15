@@ -560,17 +560,26 @@
 @keyframes lu3g-dp-up { from { transform: translateY(24px); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lu3g-dp-sheet .lu3g-dp__pop { animation: none; } }
 
-/* Sincronizzazione con Airbnb (0.10.6) */
-.lu3g-sync { margin: 0 0 14px; padding: 0; border-left: 4px solid var(--l-green); }
+/* Airbnb e Booking.com: aggiorna ora e in automatico (0.10.6, in cima al Calendario dalla 0.10.7) */
+.lu3g-sync { margin: 0 0 14px; padding: 14px 16px; border-left: 4px solid var(--l-green); }
 .lu3g-sync.is-warn { border-left-color: var(--l-amber); }
 .lu3g-sync.is-bad { border-left-color: var(--l-red); }
-.lu3g-sync > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 16px; cursor: pointer; list-style: none; }
-.lu3g-sync > summary::-webkit-details-marker { display: none; }
-.lu3g-sync > summary::after { content: "Dettagli ▾"; margin-left: auto; font-size: 12.5px; color: var(--l-muted); }
-.lu3g-sync[open] > summary::after { content: "Chiudi ▴"; }
-.lu3g-sync > summary span { color: var(--l-muted); font-size: 13.5px; }
-.lu3g-sync.is-bad > summary span { color: var(--l-red); }
-.lu3g-sync__list { margin: 0 16px 8px 34px; padding: 0; font-size: 13.5px; line-height: 1.5; }
+.lu3g-sync__main { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.lu3g-sync__text { display: grid; gap: 2px; flex: 1 1 320px; min-width: 0; }
+.lu3g-sync__text strong { font-size: 15px; }
+.lu3g-sync__text span { font-size: 13.5px; }
+.lu3g-sync.is-bad .lu3g-sync__text span { color: var(--l-red); font-weight: 600; }
+.lu3g-sync__text small { font-size: 12.5px; color: var(--l-muted); }
+.lu3g-sync__now, .lu3g-sync__auto { margin: 0; }
+.lu3g-admin .lu3g-sync__btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 18px; font-size: 14px; font-weight: 600; }
+.lu3g-sync__btn span { font-size: 17px; line-height: 1; }
+.lu3g-sync__auto label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--l-muted); }
+.lu3g-sync__auto select { min-height: 40px; }
+.lu3g-sync__list { margin: 12px 0 0 18px; padding: 0; font-size: 13.5px; line-height: 1.5; }
 .lu3g-sync__list li { margin: 0 0 6px; }
-.lu3g-sync__form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 0 16px 14px; }
-.lu3g-sync__form .lu3g-help { flex: 1 1 320px; margin: 0; }
+@media (max-width: 600px) {
+	.lu3g-sync__now { flex: 1 1 100%; }
+	.lu3g-admin .lu3g-sync__btn { width: 100%; justify-content: center; min-height: 44px; }
+	.lu3g-sync__auto { flex: 1 1 100%; }
+	.lu3g-sync__auto label { justify-content: space-between; }
+}
