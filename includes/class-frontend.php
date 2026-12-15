@@ -31,6 +31,8 @@ class LU3G_Booking_Frontend {
 			'nonce'     => wp_create_nonce( 'lu3g_booking' ),
 			// con l'intestazione X-WP-Nonce la REST API riconosce l'utente collegato, così il nonce sopra combacia
 			'restNonce' => wp_create_nonce( 'wp_rest' ),
+			// prenotazione di prova (0.10.4): l'interruttore compare solo a chi gestisce le prenotazioni
+			'prova'     => current_user_can( LU3G_Booking_Admin::CAP ) ? 1 : 0,
 			'today'     => wp_date( 'Y-m-d' ),
 			'maxDays'   => min( 395, (int) $s['max_days_ahead'] ),
 			'minNights' => (int) $s['min_nights'],
@@ -70,7 +72,11 @@ class LU3G_Booking_Frontend {
 					'scaduta'    => array( __( 'Tempo scaduto', 'lu3g-booking' ), __( 'Il tempo per il pagamento è scaduto e le date sono state rilasciate.', 'lu3g-booking' ) ),
 					'annullata'  => array( __( 'Pagamento annullato', 'lu3g-booking' ), __( 'Nessun addebito: le date sono state rilasciate.', 'lu3g-booking' ) ),
 					'rimborsata' => array( __( 'Date non più disponibili', 'lu3g-booking' ), __( 'Il pagamento è stato rimborsato per intero.', 'lu3g-booking' ) ),
+					'prova'      => array( __( 'Prenotazione di prova registrata', 'lu3g-booking' ), __( 'Nessuna data bloccata e nessun pagamento. Le email sono partite con [PROVA] nell\'oggetto.', 'lu3g-booking' ) ),
 				),
+				'testLabel'     => __( 'Prenotazione di prova', 'lu3g-booking' ),
+				'testHelp'      => __( 'Visibile solo agli amministratori. Non blocca le date, non chiede il pagamento, manda le email con [PROVA] nell\'oggetto.', 'lu3g-booking' ),
+				'testBtn'       => __( 'Invia prenotazione di prova', 'lu3g-booking' ),
 				'payUntil'      => __( 'Date bloccate per te fino alle %s', 'lu3g-booking' ),
 				'payExpired'    => __( 'Il tempo per il pagamento è scaduto e le date sono state rilasciate. Puoi riprovare.', 'lu3g-booking' ),
 				'payLoadError'  => __( 'Il modulo di pagamento non si è caricato. Controlla la connessione e riprova.', 'lu3g-booking' ),

@@ -156,6 +156,17 @@ class LU3G_Booking_REST {
 		if ( ! empty( $in['sito_web'] ) ) { // campo trappola per i bot
 			return self::error( new WP_Error( 'lu3g_bot', 'Richiesta non valida.' ), 400 );
 		}
+		// Prenotazione di prova (0.10.4): solo per chi gestisce le prenotazioni. Non blocca date e non chiede pagamenti.
+		if ( ! empty( $in['prova'] ) ) {
+			if ( ! current_user_can( LU3G_Booking_Admin::CAP ) ) {
+				return self::error( new WP_Error( 'lu3g_prova', 'Le prenotazioni di prova sono solo per gli amministratori.' ), 403 );
+			}
+			$res = LU3G_Booking_Bookings::create_test( $in );
+			if ( is_wp_error( $res ) ) {
+				return self::error( $res, 'lu3g_occupato' === $res->get_error_code() ? 409 : 400 );
+			}
+			return new WP_REST_Response( $res, 200 );
+		}
 		// Al massimo 5 blocchi ogni 15 minuti per indirizzo IP: nessuno può occupare il calendario per gioco.
 		if ( ! self::rate_ok( 'h', 5, 15 * MINUTE_IN_SECONDS ) ) {
 			return self::error( new WP_Error( 'lu3g_troppe', 'Troppe richieste, riprova tra qualche minuto.' ), 429 );

@@ -125,6 +125,27 @@
 		s.appendChild( p );
 		return s;
 	}
+	/** Interruttore "Prenotazione di prova" (0.10.4): solo per chi gestisce le prenotazioni, acceso di partenza. */
+	function testSwitch( onChange ) {
+		var L = cfg.i18n || {};
+		var box = el( 'label', 'lu3g-bk__test' );
+		var cb = document.createElement( 'input' );
+		cb.type = 'checkbox';
+		cb.checked = true;
+		cb.className = 'lu3g-bk__test-cb';
+		var txt = el( 'span', 'lu3g-bk__test-txt' );
+		txt.appendChild( el( 'strong', '', L.testLabel || 'Prenotazione di prova' ) );
+		txt.appendChild( el( 'small', '', L.testHelp || '' ) );
+		box.appendChild( cb );
+		box.appendChild( txt );
+		cb.addEventListener( 'change', function () {
+			onChange( cb.checked );
+		} );
+		return { box: box, on: function () {
+			return cb.checked;
+		} };
+	}
+
 	function replay( node, cls ) {
 		node.classList.remove( cls );
 		void node.offsetWidth; // riavvia l'animazione CSS
@@ -329,7 +350,8 @@
 			if ( i === 2 ) {
 				return dataOk();
 			}
-			return st.privacy && !! st.quote && ! c.preview && !! st.method;
+			// la prova (0.10.4) non passa dal pagamento: basta il riepilogo, anche con i pagamenti non ancora attivi
+			return st.privacy && !! st.quote && ( ( ! c.preview && !! st.method ) || !! ( test && test.on() ) );
 		}
 		function reachable( i ) {
 			if ( i > st.maxStep ) {
@@ -407,6 +429,15 @@
 		var secure = el( 'p', 'lu3g-bk__w-secure' );
 
 		shell.appendChild( head );
+		var test = null;
+		if ( cfg.prova && parseInt( cfg.prova, 10 ) ) {
+			test = testSwitch( function ( on ) {
+				shell.classList.toggle( 'is-test', on );
+				updateFoot();
+			} );
+			shell.classList.add( 'is-test' );
+			shell.appendChild( test.box );
+		}
 		shell.appendChild( progress );
 		shell.appendChild( card );
 		shell.appendChild( secure );
@@ -470,6 +501,8 @@
 				primary.appendChild( el( 'span', 'lu3g-bk__w-spin' ) );
 				primary.appendChild( el( 'span', '', T.wait ) );
 				primary.setAttribute( 'aria-busy', 'true' );
+			} else if ( s === 3 && test && test.on() ) {
+				primary.appendChild( el( 'span', '', ( cfg.i18n || {} ).testBtn || 'Invia prenotazione di prova' ) );
 			} else if ( s === 3 ) {
 				primary.appendChild( icon( 'lock' ) );
 				primary.appendChild( el( 'span', '', st.quote ? sf( T.pay, st.quote.da_pagare_ora ) : T.payPlain ) );
@@ -1528,9 +1561,12 @@
 				nonce: cfg.nonce,
 				sito_web: root.lu3gTrap ? root.lu3gTrap.value : ''
 			};
+			if ( test && test.on() ) {
+				payload.prova = 1;
+			}
 			saveForResume();
 			api( '/prenota', payload ).then( function ( r ) {
-				if ( window.lu3gHold && r.token ) {
+				if ( window.lu3gHold && r.token && ! payload.prova ) {
 					window.lu3gHold.save( r.token );
 				}
 				if ( r.client_secret ) {

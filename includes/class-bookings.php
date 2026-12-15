@@ -299,6 +299,71 @@ class LU3G_Booking_Bookings {
 		return array( 'token' => $token, 'redirect' => $payment['url'] );
 	}
 
+	/**
+	 * Prenotazione di prova dal modulo del sito (0.10.4), solo per chi gestisce le prenotazioni.
+	 * Fa gli stessi controlli di una prenotazione vera (date, notti minime, disponibilità, prezzo, dati dell'ospite)
+	 * e manda le stesse email con [PROVA] nell'oggetto, ma non blocca notti nel sito né in Beds24
+	 * e non apre nessun pagamento. Resta nell'elenco con lo stato "Prova".
+	 * @return array|WP_Error [ 'token' => …, 'redirect' => pagina di esito ]
+	 */
+	public static function create_test( array $in ) {
+		global $wpdb;
+		$stay = self::validate_stay( $in );
+		if ( is_wp_error( $stay ) ) {
+			return $stay;
+		}
+		$guest = self::validate_guest( $in );
+		if ( is_wp_error( $guest ) ) {
+			return $guest;
+		}
+		$quote = LU3G_Booking_Pricing::quote( $stay['dimora_id'], $stay['arrival'], $stay['departure'], $stay['guests'] );
+		if ( is_wp_error( $quote ) ) {
+			return $quote;
+		}
+		// Solo lettura: se le date sono occupate la prova risponde come risponderebbe all'ospite.
+		$available = lu3g_booking_channel()->is_available( $stay['dimora_id'], $stay['arrival'], $stay['departure'] );
+		if ( true !== $available ) {
+			return is_wp_error( $available ) ? $available : new WP_Error( 'lu3g_occupato', 'Queste date non sono più disponibili.' );
+		}
+
+		$now   = current_time( 'mysql', true );
+		$token = wp_generate_password( 32, false, false );
+		$wpdb->insert( LU3G_Booking_DB::table( 'bookings' ), array(
+			'token'          => $token,
+			'dimora_id'      => $stay['dimora_id'],
+			'arrival'        => $stay['arrival'],
+			'departure'      => $stay['departure'],
+			'guests'         => $stay['guests'],
+			'first_name'     => $guest['first_name'],
+			'last_name'      => $guest['last_name'],
+			'email'          => $guest['email'],
+			'phone'          => $guest['phone'],
+			'notes'          => $guest['notes'],
+			'currency'       => 'EUR',
+			'amount_stay'    => $quote['stay'],
+			'amount_tax'     => $quote['tax'],
+			'amount_total'   => $quote['total'],
+			'amount_due_now' => $quote['due_now'],
+			'amount_paid'    => 0,
+			'status'         => 'prova',
+			'provider'       => 'prova',
+			'created_at'     => $now,
+			'updated_at'     => $now,
+		) );
+		$id = (int) $wpdb->insert_id;
+		if ( ! $id ) {
+			return new WP_Error( 'lu3g_db', 'Errore interno, riprova.' );
+		}
+		$user = wp_get_current_user();
+		LU3G_Booking_Log::add( sprintf( 'Prenotazione di prova dal modulo%s (%s, %s → %s): nessuna data bloccata, nessun pagamento.', $user && $user->exists() ? ' di ' . $user->user_login : '', get_the_title( $stay['dimora_id'] ), $stay['arrival'], $stay['departure'] ), $id );
+		LU3G_Booking_Emails::test_booking( self::get( $id ) );
+		return array( 'token' => $token, 'redirect' => LU3G_Booking_Settings::result_url( $token ) );
+	}
+
+	public static function is_test( array $b ): bool {
+		return 'prova' === (string) ( $b['status'] ?? '' );
+	}
+
 	/* ---------- Pagamento riuscito ---------- */
 
 	/**
@@ -547,6 +612,9 @@ class LU3G_Booking_Bookings {
 		}
 		if ( 'paypal' === $p ) {
 			return 'PayPal';
+		}
+		if ( 'prova' === $p ) {
+			return __( 'Prova, nessun pagamento', 'lu3g-booking' );
 		}
 		return self::manual_methods()[ $p ] ?? '—';
 	}

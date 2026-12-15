@@ -22,6 +22,25 @@ class LU3G_Booking_Emails {
 		);
 	}
 
+	/** Prenotazione di prova (0.10.4): le stesse email di una vera, con [PROVA] nell'oggetto. */
+	public static function test_booking( array $b ): void {
+		self::$test = true;
+		try {
+			self::guest_confirmation( $b );
+			self::to_manager(
+				sprintf( 'Nuova prenotazione dal sito – %s', self::unit( $b ) ),
+				'Prenotazione di prova',
+				sprintf( 'Prova dal modulo del sito a nome di %s: nessuna data bloccata e nessun pagamento.', self::guest_name( $b ) ),
+				$b
+			);
+		} finally {
+			self::$test = false;
+		}
+	}
+
+	/** Vero mentre si mandano le email di una prenotazione di prova. */
+	private static $test = false;
+
 	/** Conferma all'ospite (anche reinviata dal pannello). */
 	public static function guest_confirmation( array $b ): bool {
 		$unit    = self::unit( $b );
@@ -263,6 +282,9 @@ class LU3G_Booking_Emails {
 	 */
 	private static function send( string $to, string $subject, array $content, array $headers = array() ): bool {
 		list( $html, $text ) = $content;
+		if ( self::$test ) {
+			$subject = '[PROVA] ' . $subject;
+		}
 		$name = static function ( $current ) {
 			return ( '' === (string) $current || 'WordPress' === $current ) ? LU3G_Booking_Settings::brand() : $current;
 		};
@@ -302,6 +324,7 @@ class LU3G_Booking_Emails {
 			'scaduta'    => 'Scaduta',
 			'annullata'  => 'Annullata',
 			'rimborsata' => 'Rimborsata',
+			'prova'      => 'Prova (nessuna data bloccata)',
 		);
 		return $map[ $status ] ?? $status;
 	}

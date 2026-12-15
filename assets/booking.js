@@ -126,6 +126,27 @@
 
 	/* ---------- Modulo di prenotazione ---------- */
 
+	/** Interruttore "Prenotazione di prova" (0.10.4): solo per chi gestisce le prenotazioni, acceso di partenza. */
+	function testSwitch( onChange ) {
+		var L = cfg.i18n || {};
+		var box = el( 'label', 'lu3g-bk__test' );
+		var cb = document.createElement( 'input' );
+		cb.type = 'checkbox';
+		cb.checked = true;
+		cb.className = 'lu3g-bk__test-cb';
+		var txt = el( 'span', 'lu3g-bk__test-txt' );
+		txt.appendChild( el( 'strong', '', L.testLabel || 'Prenotazione di prova' ) );
+		txt.appendChild( el( 'small', '', L.testHelp || '' ) );
+		box.appendChild( cb );
+		box.appendChild( txt );
+		cb.addEventListener( 'change', function () {
+			onChange( cb.checked );
+		} );
+		return { box: box, on: function () {
+			return cb.checked;
+		} };
+	}
+
 	function initForm( root ) {
 		var form = root.querySelector( 'form' );
 		var f = form.elements;
@@ -135,6 +156,21 @@
 		var quoteBox = root.querySelector( '.lu3g-bk__quote' );
 		var errBox = root.querySelector( '.lu3g-bk__error' );
 		var submit = root.querySelector( '.lu3g-bk__submit' );
+		var test = null;
+		var payLabel = '';
+		if ( cfg.prova && parseInt( cfg.prova, 10 ) ) {
+			test = testSwitch( function ( on ) {
+				root.classList.toggle( 'is-test', on );
+				if ( on ) {
+					payLabel = submit.textContent;
+					submit.textContent = T.testBtn;
+				} else if ( payLabel ) {
+					submit.textContent = payLabel;
+				}
+			} );
+			root.classList.add( 'is-test' );
+			form.insertBefore( test.box, form.firstChild );
+		}
 		var sumTitle = root.querySelector( '.lu3g-bk__summary-title' );
 		var sumStay = root.querySelector( '.lu3g-bk__summary-stay' );
 		var guestsOut = root.querySelector( '.lu3g-bk__guests-value' );
@@ -504,7 +540,7 @@
 			summaryStay();
 			showError( '' );
 			submit.disabled = true;
-			submit.textContent = T.payBtnEmpty;
+			submit.textContent = test && test.on() ? T.testBtn : T.payBtnEmpty;
 			quoteBox.innerHTML = '';
 			var seq = ++state.quoteSeq;
 
@@ -539,7 +575,7 @@
 					quoteRow( T.taxOnsite, q.tassa_in_loco, 'is-muted' );
 				}
 				state.dueNow = q.da_pagare_ora;
-				submit.textContent = T.payBtn.replace( '%s', q.da_pagare_ora );
+				submit.textContent = test && test.on() ? T.testBtn : T.payBtn.replace( '%s', q.da_pagare_ora );
 				submit.disabled = false;
 			} ).catch( function ( e ) {
 				if ( seq !== state.quoteSeq ) {
@@ -589,6 +625,9 @@
 			submit.disabled = true;
 			submit.setAttribute( 'aria-busy', 'true' );
 			var data = { nonce: cfg.nonce };
+			if ( test && test.on() ) {
+				data.prova = 1;
+			}
 			new FormData( form ).forEach( function ( v, k ) {
 				data[ k ] = v;
 			} );
@@ -597,7 +636,9 @@
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify( data )
 			} ).then( function ( r ) {
-				hold.save( r.token );
+				if ( ! data.prova ) {
+					hold.save( r.token );
+				}
 				if ( r.client_secret ) {
 					submit.removeAttribute( 'aria-busy' );
 					openPayment( r );
@@ -796,6 +837,10 @@
 				row( T.resGuests, String( s.ospiti ) );
 				if ( s.stato === 'annullata' || s.stato === 'scaduta' ) {
 					backLink( s.url );
+				}
+				if ( s.stato === 'prova' ) {
+					drawCheck();
+					row( T.resTotal, s.totale );
 				}
 				if ( s.stato === 'confermata' || s.stato === 'pagata' ) {
 					drawCheck();

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.4
+- **Prenotazione di prova dal modulo del sito**, solo per chi gestisce le prenotazioni (amministratori ed editori collegati): in cima al modulo compare il riquadro "Prenotazione di prova", già spuntato. Il modulo fa gli stessi controlli di una prenotazione vera (date libere, notti minime, prezzo, dati dell'ospite), ma non blocca le date nel sito né in Beds24 e non apre il pagamento: il pulsante diventa "Invia prenotazione di prova" e porta alla pagina di esito.
+- Partono le stesse email di una prenotazione vera, all'ospite e al gestore, con [PROVA] nell'oggetto.
+- La prova resta nell'elenco Prenotazioni con lo stato "Prova" (filtro dedicato) e nel Registro; non conta negli incassi né negli arrivi della Panoramica.
+- Togliendo la spunta il modulo torna quello vero, con il pagamento.
+
 ## 0.10.3
 - Calendari delle date: le frecce per cambiare mese e il pulsante "Oggi" chiudevano il calendario invece di spostarsi. Ora cambiano mese e il calendario resta aperto.
 

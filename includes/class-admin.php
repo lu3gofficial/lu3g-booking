@@ -320,6 +320,11 @@ class LU3G_Booking_Admin {
 			<a class="<?php echo '' === $status ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>"><?php esc_html_e( 'Tutte', 'lu3g-booking' ); ?> <span><?php echo (int) $all_n; ?></span></a>
 			<?php foreach ( self::statuses() as $key => $s ) : ?>
 				<?php $n = isset( $counts[ $key ] ) ? (int) $counts[ $key ]->n : 0; ?>
+				<?php
+				if ( 'prova' === $key && ! $n && 'prova' !== $status ) {
+					continue; // le prove compaiono solo se ce ne sono
+				}
+				?>
 				<a class="<?php echo $status === $key ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'stato' => $key, 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>">
 					<i class="lu3g-dot lu3g-dot--<?php echo esc_attr( $s[1] ); ?>"></i><?php echo esc_html( $s[0] ); ?> <span><?php echo (int) $n; ?></span>
 				</a>
@@ -1027,11 +1032,14 @@ class LU3G_Booking_Admin {
 			'scaduta'    => array( __( 'Scaduta', 'lu3g-booking' ), 'grey' ),
 			'annullata'  => array( __( 'Annullata', 'lu3g-booking' ), 'grey' ),
 			'rimborsata' => array( __( 'Rimborsata', 'lu3g-booking' ), 'red' ),
+			'prova'      => array( __( 'Prova', 'lu3g-booking' ), 'grey' ),
 		);
 	}
 
 	private static function status_help( array $b ): string {
 		switch ( $b['status'] ) {
+			case 'prova':
+				return __( 'Prenotazione di prova fatta dal modulo del sito: nessuna data bloccata, nessun pagamento, niente in Beds24.', 'lu3g-booking' );
 			case 'hold':
 				return sprintf( __( 'Date bloccate fino alle %s in attesa del pagamento.', 'lu3g-booking' ), $b['hold_expires_at'] ? self::local_time( $b['hold_expires_at'], 'H:i' ) : '—' );
 			case 'pagata':
