@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.5
+- **Misurazione con Google Tag Manager**: il modulo manda eventi nel `dataLayer` nel formato e-commerce di GA4.
+  - `begin_checkout` quando si invia il modulo (prima del pagamento), con alloggio, notti, totale, date e ospiti.
+  - `purchase` sulla pagina di esito quando la prenotazione è confermata, una sola volta per prenotazione anche se la pagina si ricarica; `transaction_id` è il numero della prenotazione.
+  - Variabili in più: `lu3g_prova`, `lu3g_arrivo`, `lu3g_partenza`, `lu3g_ospiti`.
+- Le prenotazioni di prova mandano gli stessi eventi con `lu3g_prova: true` e `transaction_id` che inizia con `PROVA-`: servono a provare i tag, e in GTM si escludono dagli invii a GA4 e Google Ads con la condizione "lu3g_prova non è uguale a true".
+
 ## 0.10.4
 - **Prenotazione di prova dal modulo del sito**, solo per chi gestisce le prenotazioni (amministratori ed editori collegati): in cima al modulo compare il riquadro "Prenotazione di prova", già spuntato. Il modulo fa gli stessi controlli di una prenotazione vera (date libere, notti minime, prezzo, dati dell'ospite), ma non blocca le date nel sito né in Beds24 e non apre il pagamento: il pulsante diventa "Invia prenotazione di prova" e porta alla pagina di esito.
 - Partono le stesse email di una prenotazione vera, all'ospite e al gestore, con [PROVA] nell'oggetto.

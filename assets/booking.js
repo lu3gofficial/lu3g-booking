@@ -13,6 +13,44 @@
 	var T = cfg.i18n || {};
 	var LOCALE = cfg.locale || document.documentElement.lang || 'it-IT';
 
+	/* ---------- Misurazione (Google Tag Manager, 0.10.5) ---------- */
+
+	/**
+	 * Eventi nel dataLayer nel formato e-commerce di GA4: begin_checkout quando si invia il modulo,
+	 * purchase sulla pagina di esito a prenotazione confermata (una volta sola per prenotazione).
+	 * Le prenotazioni di prova mandano gli stessi eventi con lu3g_prova: true e l'ID che inizia con PROVA-.
+	 * d = { id, dimora, nome, valore (euro), notti, ospiti, arrivo, partenza, prova }
+	 */
+	function track( name, d ) {
+		var dl = ( window.dataLayer = window.dataLayer || [] );
+		var nights = Math.max( 1, parseInt( d.notti, 10 ) || 1 );
+		var value = Math.round( ( Number( d.valore ) || 0 ) * 100 ) / 100;
+		var ecommerce = {
+			currency: d.valuta || 'EUR',
+			value: value,
+			items: [ {
+				item_id: String( d.dimora || '' ),
+				item_name: d.nome || '',
+				item_category: 'Alloggio',
+				price: Math.round( value / nights * 100 ) / 100,
+				quantity: nights
+			} ]
+		};
+		if ( d.id ) {
+			ecommerce.transaction_id = ( d.prova ? 'PROVA-' : '' ) + d.id;
+		}
+		dl.push( { ecommerce: null } ); // GA4: svuota l'evento e-commerce precedente
+		dl.push( {
+			event: name,
+			ecommerce: ecommerce,
+			lu3g_prova: !! d.prova,
+			lu3g_arrivo: d.arrivo || '',
+			lu3g_partenza: d.partenza || '',
+			lu3g_ospiti: parseInt( d.ospiti, 10 ) || 0
+		} );
+	}
+	window.lu3gTrack = track;
+
 	/* ---------- Utilità ---------- */
 
 	function api( path, opts ) {
@@ -575,6 +613,7 @@
 					quoteRow( T.taxOnsite, q.tassa_in_loco, 'is-muted' );
 				}
 				state.dueNow = q.da_pagare_ora;
+				state.totalCents = q.centesimi ? q.centesimi.totale : 0;
 				submit.textContent = test && test.on() ? T.testBtn : T.payBtn.replace( '%s', q.da_pagare_ora );
 				submit.disabled = false;
 			} ).catch( function ( e ) {
@@ -628,6 +667,17 @@
 			if ( test && test.on() ) {
 				data.prova = 1;
 			}
+			var u = unitInput();
+			track( 'begin_checkout', {
+				dimora: unitId(),
+				nome: u ? ( u.getAttribute( 'data-title' ) || ( u.closest( 'label' ) || u ).textContent.trim() ) : '',
+				valore: state.totalCents ? state.totalCents / 100 : 0,
+				notti: state.arrival && state.departure ? Math.round( ( new Date( state.departure ) - new Date( state.arrival ) ) / 864e5 ) : 1,
+				ospiti: state.guests,
+				arrivo: state.arrival,
+				partenza: state.departure,
+				prova: !! data.prova
+			} );
 			new FormData( form ).forEach( function ( v, k ) {
 				data[ k ] = v;
 			} );
@@ -837,6 +887,28 @@
 				row( T.resGuests, String( s.ospiti ) );
 				if ( s.stato === 'annullata' || s.stato === 'scaduta' ) {
 					backLink( s.url );
+				}
+				if ( s.stato === 'prova' || s.stato === 'confermata' || s.stato === 'pagata' ) {
+					var key = 'lu3g_tx_' + s.id;
+					var seen = false;
+					try {
+						seen = !! window.localStorage.getItem( key );
+						window.localStorage.setItem( key, '1' );
+					} catch ( e ) {}
+					if ( ! seen && s.id ) {
+						track( 'purchase', {
+							id: s.id,
+							dimora: s.dimora_id,
+							nome: s.dimora,
+							valore: s.valore,
+							valuta: s.valuta,
+							notti: s.notti,
+							ospiti: s.ospiti,
+							arrivo: s.arrivo,
+							partenza: s.partenza,
+							prova: s.stato === 'prova'
+						} );
+					}
 				}
 				if ( s.stato === 'prova' ) {
 					drawCheck();

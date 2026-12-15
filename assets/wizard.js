@@ -1564,6 +1564,18 @@
 			if ( test && test.on() ) {
 				payload.prova = 1;
 			}
+			if ( window.lu3gTrack ) {
+				window.lu3gTrack( 'begin_checkout', {
+					dimora: c.dimora,
+					nome: c.title,
+					valore: st.quote && st.quote.centesimi ? st.quote.centesimi.totale / 100 : 0,
+					notti: st.quote ? st.quote.notti : 1,
+					ospiti: st.guests,
+					arrivo: st.arrival,
+					partenza: st.departure,
+					prova: !! payload.prova
+				} );
+			}
 			saveForResume();
 			api( '/prenota', payload ).then( function ( r ) {
 				if ( window.lu3gHold && r.token && ! payload.prova ) {

@@ -203,6 +203,12 @@ class LU3G_Booking_REST {
 			return self::error( new WP_Error( 'lu3g_404', 'Prenotazione non trovata.' ), 404 );
 		}
 		return new WP_REST_Response( array(
+			// per la misurazione (dataLayer, 0.10.5): numero della prenotazione, alloggio, notti, totale in euro
+			'id'       => (int) $b['id'],
+			'dimora_id' => LU3G_Booking_Bookings::main_id( (int) $b['dimora_id'] ),
+			'notti'    => LU3G_Booking_Pricing::nights( $b['arrival'], $b['departure'] ),
+			'valore'   => round( (int) $b['amount_total'] / 100, 2 ),
+			'valuta'   => (string) ( $b['currency'] ?: 'EUR' ),
 			'stato'    => $b['status'],
 			'dimora'   => get_the_title( (int) $b['dimora_id'] ),
 			'url'      => get_permalink( (int) $b['dimora_id'] ), // per tornare al modulo dopo un pagamento annullato
