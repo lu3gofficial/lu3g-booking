@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.9
+- Pulsante **"Aggiorna Airbnb e Booking"** in testata, in tutte le viste (Panoramica, Prenotazioni, Calendario, Registro): fa lo stesso di "Aggiorna ora tutti gli alloggi" e porta al Calendario con il risultato. Mentre lavora mostra "Aggiorno…".
+- Ogni aggiornamento (pulsanti, automatico, dopo Sblocca o Annulla) manda il calendario a Beds24 due volte, a 3 secondi di distanza, come premere il pulsante due volte: in prova funzionava meglio così.
+
 ## 0.10.8
 - **Date liberate anche su Airbnb e Booking.com**: dopo "Sblocca" nel Calendario e dopo "Annulla prenotazione" il plugin rimanda subito a Beds24 il calendario dell'alloggio, così Beds24 riapre le date sui portali (prima Beds24 liberava le date solo per sé). Se il rinvio non riesce lo dice e lo scrive nel Registro.
 - "Sblocca" ora mette il blocco come cancellato in Beds24 invece di eliminarlo (l'eliminazione resta come ripiego): Beds24 lo tratta come una cancellazione e la comunica ai portali.

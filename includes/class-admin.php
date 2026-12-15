@@ -1199,8 +1199,23 @@ class LU3G_Booking_Admin {
 		return array( __( '+ Nuova prenotazione', 'lu3g-booking' ) => self::url( '-list', array( 'nuova' => 1 ) ) );
 	}
 
+	/**
+	 * "Aggiorna Airbnb" in testata, in tutte le viste (0.10.9): stesso invio di "Aggiorna ora tutti gli alloggi";
+	 * il risultato si vede nel Calendario.
+	 */
+	private static function sync_action(): string {
+		if ( ! current_user_can( self::CAP ) || ! class_exists( 'LU3G_Booking_Calendar' ) || ! method_exists( 'LU3G_Booking_Calendar', 'sync_enabled' ) || ! LU3G_Booking_Calendar::sync_enabled() ) {
+			return '';
+		}
+		return '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="lu3g-head__sync" onsubmit="var b=this.querySelector(\'button\');b.disabled=true;b.lastChild.textContent=\' ' . esc_js( __( 'Aggiorno…', 'lu3g-booking' ) ) . '\';">'
+			. '<input type="hidden" name="action" value="lu3g_booking_resync">'
+			. wp_nonce_field( 'lu3g_booking_resync', '_wpnonce', true, false )
+			. '<button type="submit" class="button" title="' . esc_attr__( 'Rimanda a Beds24 disponibilità, prezzi e soggiorno dei prossimi 12 mesi di tutti gli alloggi: Beds24 li rinvia ad Airbnb e Booking.com.', 'lu3g-booking' ) . '">'
+			. '<span aria-hidden="true">↻</span> ' . esc_html__( 'Aggiorna Airbnb e Booking', 'lu3g-booking' ) . '</button></form>';
+	}
+
 	private static function head_actions( array $actions ): string {
-		$html = '';
+		$html = self::sync_action();
 		foreach ( $actions as $label => $url ) {
 			$html .= '<a class="button button-primary" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
 		}

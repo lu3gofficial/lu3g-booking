@@ -42,6 +42,11 @@ class LU3G_Booking_Calendar {
 		return $c instanceof LU3G_Booking_Channel_Beds24 ? $c : null;
 	}
 
+	/** Beds24 attivo con almeno un alloggio collegato: serve al pulsante in testata (0.10.9). */
+	public static function sync_enabled(): bool {
+		return null !== self::channel() && (bool) self::units();
+	}
+
 	private static function url( array $args = array() ): string {
 		return LU3G_Booking_Admin::url( '-calendar', $args ); // wp-admin o dashboard nel sito (0.9.0)
 	}
@@ -458,6 +463,9 @@ class LU3G_Booking_Calendar {
 	 * @param string $mode 'manuale' o 'automatico'
 	 * @return array|WP_Error [ 'nights' => int, 'ranges' => int ]
 	 */
+	/** Secondi tra i due invii dello stesso calendario. */
+	const RESEND_PAUSE = 3;
+
 	public static function resync_unit( int $unit, string $mode = 'manuale' ) {
 		$channel = self::channel();
 		if ( ! $channel || ! isset( self::units()[ $unit ] ) ) {
@@ -507,7 +515,15 @@ class LU3G_Booking_Calendar {
 				$res = new WP_Error( 'lu3g_resync', __( 'In Beds24 non ci sono prezzi nei prossimi 12 mesi da rimandare.', 'lu3g-booking' ) );
 			} else {
 				$sent = $channel->set_room_calendar_ranges( $unit, $ranges );
-				$res  = is_wp_error( $sent ) ? $sent : array( 'nights' => $nights, 'ranges' => count( $ranges ) );
+				if ( ! is_wp_error( $sent ) ) {
+					// Secondo invio dopo una breve pausa: a volte Beds24 passa ad Airbnb solo il secondo (0.10.9).
+					sleep( self::RESEND_PAUSE );
+					$again = $channel->set_room_calendar_ranges( $unit, $ranges );
+					if ( is_wp_error( $again ) ) {
+						LU3G_Booking_Log::error( sprintf( 'Secondo invio a Beds24 non riuscito per %s (il primo è andato): %s', $title, $again->get_error_message() ) );
+					}
+				}
+				$res = is_wp_error( $sent ) ? $sent : array( 'nights' => $nights, 'ranges' => count( $ranges ) );
 			}
 		}
 		$who = '';
