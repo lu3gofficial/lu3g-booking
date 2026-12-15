@@ -124,6 +124,17 @@
 .lu3g-pills a span { color: var(--l-muted); font-size: 12px; margin-left: 2px; }
 .lu3g-pills a:hover { border-color: var(--l-accent); }
 .lu3g-pills a.is-current { border-color: var(--l-accent); background: var(--l-accent); color: #fff !important; }
+.lu3g-pills a.lu3g-pills__trash { margin-left: auto; }
+
+/* selezione multipla e cestino (0.10.8) */
+.lu3g-bulk__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 10px; }
+.lu3g-bulk__all { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.lu3g-bulk__count { color: var(--l-muted); font-size: 13px; }
+.lu3g-bulk__bar .button[disabled] { opacity: .5; }
+.lu3g-bulk__help { flex-basis: 100%; margin: 0 !important; }
+.lu3g-table th.c-check, .lu3g-table td.c-check { width: 28px; padding-right: 0; }
+.lu3g-table td.c-check input { position: relative; z-index: 2; margin: 0; }
+.lu3g-table td.c-check input[disabled] { opacity: .35; cursor: not-allowed; }
 .lu3g-pills a.is-current span { color: rgba(255, 255, 255, .8); }
 .lu3g-pills a.is-current .lu3g-dot { box-shadow: 0 0 0 2px rgba(255, 255, 255, .6); }
 .lu3g-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
@@ -323,8 +334,8 @@
 	.lu3g-table tr.lu3g-row {
 		position: relative;
 		display: grid;
-		grid-template-columns: 1fr auto;
-		grid-template-areas: "guest status" "stay amount" "unit unit" "date date";
+		grid-template-columns: auto 1fr auto;
+		grid-template-areas: "check guest status" ". stay amount" ". unit unit" ". date date";
 		gap: 4px 12px;
 		padding: 14px 16px;
 		border-bottom: 1px solid var(--l-line);
@@ -332,6 +343,9 @@
 	.lu3g-table tr.lu3g-row:last-child { border-bottom: 0; }
 	.lu3g-table tr.lu3g-row td { padding: 0; border: 0; background: none !important; font-size: 14px; }
 	.lu3g-row .c-id { display: none; }
+	.lu3g-row .c-check { grid-area: check; width: auto; padding-top: 2px !important; }
+	.lu3g-row .c-check input { width: 22px; height: 22px; }
+	.lu3g-bulk__bar .button { flex: 1 1 auto; text-align: center; }
 	.lu3g-row .c-guest { grid-area: guest; min-width: 0; }
 	.lu3g-row .c-guest .lu3g-strong { font-size: 15px; }
 	.lu3g-row .c-guest .lu3g-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -583,3 +597,6 @@
 	.lu3g-sync__auto { flex: 1 1 100%; }
 	.lu3g-sync__auto label { justify-content: space-between; }
 }
+
+/* testo solo per lettori di schermo (la pagina gira anche fuori da wp-admin) */
+.lu3g-table .screen-reader-text { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

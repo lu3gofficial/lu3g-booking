@@ -1054,7 +1054,7 @@
 			if ( st.step === 0 ) {
 				renderCal();
 			}
-			return api( '/disponibilita?dimora=' + encodeURIComponent( c.dimora ) + '&da=' + today + '&a=' + lastDay ).then( function ( d ) {
+			return api( '/disponibilita?dimora=' + encodeURIComponent( c.dimora ) + '&da=' + today + '&a=' + lastDay + '&t=' + Date.now() ).then( function ( d ) {
 				st.busy = new Set( d.non_disponibili || [] );
 				st.prices = d.prezzi && typeof d.prezzi === 'object' && Object.keys( d.prezzi ).length ? d.prezzi : null;
 				st.minimum = d.minimo && typeof d.minimo === 'object' ? d.minimo : null;

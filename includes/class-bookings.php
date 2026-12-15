@@ -56,6 +56,20 @@ class LU3G_Booking_Bookings {
 	 * L'alloggio nella lingua principale (con WPML ogni alloggio esiste anche tradotto, per esempio in inglese).
 	 * Senza WPML restituisce lo stesso ID.
 	 */
+	/**
+	 * Dopo aver liberato date in Beds24 rimanda il calendario dell'alloggio: Beds24 non sempre avvisa
+	 * Airbnb e Booking.com quando una prenotazione o un blocco spariscono (0.10.8).
+	 */
+	public static function push_to_portals( int $dimora_id, int $booking_id = 0 ): void {
+		if ( ! class_exists( 'LU3G_Booking_Calendar' ) || ! method_exists( 'LU3G_Booking_Calendar', 'resync_unit' ) ) {
+			return;
+		}
+		$res = LU3G_Booking_Calendar::resync_unit( self::main_id( $dimora_id ), 'manuale' );
+		if ( is_wp_error( $res ) ) {
+			LU3G_Booking_Log::error( 'Date liberate, ma aggiornamento di Airbnb e Booking.com non riuscito: ' . $res->get_error_message() . ' Premi "Aggiorna ora tutti gli alloggi" nel Calendario.', $booking_id ?: null );
+		}
+	}
+
 	public static function main_id( int $id ): int {
 		$main = (int) apply_filters( 'wpml_object_id', $id, (string) LU3G_Booking_Settings::get( 'post_type' ), true, apply_filters( 'wpml_default_language', null ) );
 		return $main ?: $id;
@@ -474,6 +488,8 @@ class LU3G_Booking_Bookings {
 				if ( is_wp_error( $res ) ) {
 					LU3G_Booking_Log::error( 'Cancellazione nel channel manager non riuscita: ' . $res->get_error_message(), $id );
 					$channel_note = ' ' . __( 'Beds24 non ha accettato la cancellazione: cancellala a mano in Beds24.', 'lu3g-booking' );
+				} else {
+					self::push_to_portals( (int) $booking['dimora_id'], $id );
 				}
 			}
 			self::unlock_nights( $id );

@@ -100,11 +100,14 @@ class LU3G_Booking_REST {
 		}
 		$min = LU3G_Booking_Bookings::min_stay( $dimora, $from, $to );
 		// "minimo" ha solo i giorni di arrivo diversi da "minimo_base": il modulo usa la base per tutti gli altri.
-		return new WP_REST_Response( array(
+		$resp = new WP_REST_Response( array(
 			'non_disponibili' => $nights,
 			'minimo_base'     => $min['base'],
 			'minimo'          => (object) $min['days'],
 		), 200 );
+		// Mai in cache (browser, plugin di cache, CDN): le date liberate devono comparire subito (0.10.8).
+		$resp->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+		return $resp;
 	}
 
 	public static function quote( WP_REST_Request $r ) {

@@ -14,7 +14,7 @@ defined( 'ABSPATH' ) || exit;
 
 class LU3G_Booking_DB {
 
-	const DB_VERSION = '1';
+	const DB_VERSION = '2'; // 2: colonna trashed_at per il cestino (0.10.8)
 
 	public static function table( string $name ): string {
 		global $wpdb;
@@ -56,6 +56,7 @@ class LU3G_Booking_DB {
 			payment_ref VARCHAR(100) NOT NULL DEFAULT '',
 			channel_ref VARCHAR(50) NOT NULL DEFAULT '',
 			hold_expires_at DATETIME NULL,
+			trashed_at DATETIME NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			PRIMARY KEY  (id),

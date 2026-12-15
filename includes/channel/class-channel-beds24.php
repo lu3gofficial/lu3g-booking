@@ -356,7 +356,7 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 	}
 
 	/**
-	 * Toglie un blocco: lo elimina in Beds24 (come "Sblocca"); se l'eliminazione non riesce lo mette come cancellato.
+	 * Toglie un blocco: lo mette come cancellato in Beds24; se non riesce lo elimina.
 	 * Rifiuta le prenotazioni vere: si annullano da Beds24 o dalla scheda della prenotazione.
 	 * @return true|WP_Error
 	 */
@@ -377,12 +377,14 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 		if ( self::STATUS_BLOCK !== ( $row['status'] ?? '' ) ) {
 			return new WP_Error( 'lu3g_b24_not_block', 'Questa è una prenotazione, non un blocco: si annulla da Beds24 o dalla scheda della prenotazione.' );
 		}
-		$res = $this->request( 'DELETE', '/bookings', array( 'id' => $ref ) );
+		// Prima lo annulliamo (cambio di stato: Beds24 lo comunica ai portali come una cancellazione);
+		// l'eliminazione resta solo come ripiego (0.10.8).
+		$res = $this->request( 'POST', '/bookings', array(), array( array(
+			'id'     => (int) $ref,
+			'status' => 'cancelled',
+		) ) );
 		if ( is_wp_error( $res ) || ! $this->is_success( $res ) ) {
-			$res = $this->request( 'POST', '/bookings', array(), array( array(
-				'id'     => (int) $ref,
-				'status' => 'cancelled',
-			) ) );
+			$res = $this->request( 'DELETE', '/bookings', array( 'id' => $ref ) );
 			if ( is_wp_error( $res ) ) {
 				self::flush_cache();
 				return $res;

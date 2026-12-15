@@ -754,7 +754,12 @@ class LU3G_Booking_Calendar {
 			self::done( 'error', $res->get_error_message(), $unit, $month );
 		}
 		LU3G_Booking_Log::add( 'Date sbloccate dal calendario' . $who . ': ' . get_the_title( $unit ) . ', Beds24 #' . $ref . '.' );
-		self::done( 'ok', __( 'Date sbloccate: sono di nuovo prenotabili nel sito, in Beds24 e sui portali.', 'lu3g-booking' ), $unit, $month );
+		// Beds24 non avvisa sempre Airbnb quando un blocco sparisce: rimandiamo subito il calendario (0.10.8).
+		$push = self::resync_unit( $unit, 'manuale' );
+		if ( is_wp_error( $push ) ) {
+			self::done( 'error', __( 'Date sbloccate nel sito e in Beds24, ma Airbnb e Booking.com non sono stati aggiornati: premi "Aggiorna ora tutti gli alloggi" qui sopra.', 'lu3g-booking' ) . ' ' . $push->get_error_message(), $unit, $month );
+		}
+		self::done( 'ok', __( 'Date sbloccate: sono di nuovo prenotabili nel sito, in Beds24, su Airbnb e su Booking.com.', 'lu3g-booking' ), $unit, $month );
 	}
 
 	/** "Prezzi e soggiorno": scrive prezzo per notte e notti minime/massime nel calendario Beds24. */

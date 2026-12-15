@@ -28,6 +28,7 @@ class LU3G_Booking_Admin {
 		add_action( 'admin_post_lu3g_booking_resend', array( __CLASS__, 'handle_resend' ) );
 		add_action( 'admin_post_lu3g_booking_new', array( __CLASS__, 'handle_new' ) );
 		add_action( 'admin_post_lu3g_booking_payment', array( __CLASS__, 'handle_payment' ) );
+		add_action( 'admin_post_lu3g_booking_bulk', array( __CLASS__, 'handle_bulk' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'rest' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( LU3G_BOOKING_FILE ), array( __CLASS__, 'action_links' ) );
 		add_filter( 'submenu_file', array( __CLASS__, 'submenu_file' ) );
@@ -282,8 +283,9 @@ class LU3G_Booking_Admin {
 		$when   = isset( $_GET['quando'] ) ? sanitize_key( wp_unslash( $_GET['quando'] ) ) : '';
 		$paged  = max( 1, isset( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1 );
 		$per    = 20;
+		$trash  = ! empty( $_GET['cestino'] ); // cestino (0.10.8): prenotazioni nascoste dall'elenco, non cancellate
 
-		$where = array( '1=1' );
+		$where = array( $trash ? 'trashed_at IS NOT NULL' : 'trashed_at IS NULL' );
 		$args  = array();
 		if ( $status && isset( self::statuses()[ $status ] ) ) {
 			$where[] = 'status = %s';
@@ -311,13 +313,14 @@ class LU3G_Booking_Admin {
 		$prepare   = static fn( string $sql ) => $args ? $wpdb->prepare( $sql, $args ) : $sql; // phpcs:ignore
 		$total     = (int) $wpdb->get_var( $prepare( "SELECT COUNT(*) FROM {$t} WHERE {$sql_where}" ) );
 		$rows      = $wpdb->get_results( $prepare( "SELECT * FROM {$t} WHERE {$sql_where} ORDER BY id DESC LIMIT " . (int) $per . ' OFFSET ' . (int) ( ( $paged - 1 ) * $per ) ), ARRAY_A );
-		$counts    = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$t} GROUP BY status", OBJECT_K );
+		$counts    = $wpdb->get_results( "SELECT status, COUNT(*) AS n FROM {$t} WHERE trashed_at IS NULL GROUP BY status", OBJECT_K );
+		$trash_n   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$t} WHERE trashed_at IS NOT NULL" );
 		$all_n     = array_sum( array_map( static fn( $r ) => (int) $r->n, $counts ) );
 
 		self::open( __( 'Prenotazioni', 'lu3g-booking' ), '', self::new_action() );
 		?>
 		<nav class="lu3g-pills" aria-label="<?php esc_attr_e( 'Filtra per stato', 'lu3g-booking' ); ?>">
-			<a class="<?php echo '' === $status ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>"><?php esc_html_e( 'Tutte', 'lu3g-booking' ); ?> <span><?php echo (int) $all_n; ?></span></a>
+			<a class="<?php echo '' === $status && ! $trash ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>"><?php esc_html_e( 'Tutte', 'lu3g-booking' ); ?> <span><?php echo (int) $all_n; ?></span></a>
 			<?php foreach ( self::statuses() as $key => $s ) : ?>
 				<?php $n = isset( $counts[ $key ] ) ? (int) $counts[ $key ]->n : 0; ?>
 				<?php
@@ -325,14 +328,21 @@ class LU3G_Booking_Admin {
 					continue; // le prove compaiono solo se ce ne sono
 				}
 				?>
-				<a class="<?php echo $status === $key ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'stato' => $key, 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>">
+				<a class="<?php echo $status === $key && ! $trash ? 'is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'stato' => $key, 'alloggio' => $unit ?: null, 'q' => $q ?: null, 'quando' => $when ?: null ) ) ); ?>">
 					<i class="lu3g-dot lu3g-dot--<?php echo esc_attr( $s[1] ); ?>"></i><?php echo esc_html( $s[0] ); ?> <span><?php echo (int) $n; ?></span>
 				</a>
 			<?php endforeach; ?>
+			<?php if ( $trash_n || $trash ) : ?>
+				<a class="lu3g-pills__trash<?php echo $trash ? ' is-current' : ''; ?>" href="<?php echo esc_url( self::url( '-list', array( 'cestino' => 1 ) ) ); ?>"><?php esc_html_e( 'Cestino', 'lu3g-booking' ); ?> <span><?php echo (int) $trash_n; ?></span></a>
+			<?php endif; ?>
 		</nav>
+		<?php self::bulk_notice(); ?>
 
 		<form class="lu3g-filters" method="get">
 			<?php self::view_field( '-list' ); ?>
+			<?php if ( $trash ) : ?>
+				<input type="hidden" name="cestino" value="1">
+			<?php endif; ?>
 			<?php if ( $status ) : ?>
 				<input type="hidden" name="stato" value="<?php echo esc_attr( $status ); ?>">
 			<?php endif; ?>
@@ -354,10 +364,27 @@ class LU3G_Booking_Admin {
 			<?php endif; ?>
 		</form>
 
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-bulk" id="lu3g-bulk">
+			<input type="hidden" name="action" value="lu3g_booking_bulk">
+			<input type="hidden" name="op" value="<?php echo $trash ? 'restore' : 'trash'; ?>">
+			<?php wp_nonce_field( 'lu3g_booking_bulk' ); ?>
+			<?php self::form_context(); ?>
+			<?php if ( $rows ) : ?>
+				<div class="lu3g-bulk__bar">
+					<label class="lu3g-bulk__all"><input type="checkbox" data-bulk-all> <span><?php esc_html_e( 'Seleziona tutte', 'lu3g-booking' ); ?></span></label>
+					<span class="lu3g-bulk__count" data-bulk-count></span>
+					<button class="button" data-bulk-go disabled><?php echo esc_html( $trash ? __( 'Ripristina', 'lu3g-booking' ) : __( 'Sposta nel cestino', 'lu3g-booking' ) ); ?></button>
+				</div>
+				<?php if ( ! $trash ) : ?>
+					<p class="lu3g-help lu3g-bulk__help"><?php esc_html_e( 'Nel cestino vanno solo prenotazioni annullate, scadute, rimborsate o di prova: quelle attive prima si annullano dalla loro scheda. Dal cestino si possono sempre ripristinare.', 'lu3g-booking' ); ?></p>
+				<?php endif; ?>
+			<?php endif; ?>
+		</form>
 		<div class="lu3g-card lu3g-card--flush">
 			<table class="lu3g-table">
 				<thead>
 					<tr>
+						<th class="c-check"><span class="screen-reader-text"><?php esc_html_e( 'Seleziona', 'lu3g-booking' ); ?></span></th>
 						<th>#</th>
 						<th><?php esc_html_e( 'Ospite', 'lu3g-booking' ); ?></th>
 						<th><?php esc_html_e( 'Alloggio', 'lu3g-booking' ); ?></th>
@@ -369,11 +396,13 @@ class LU3G_Booking_Admin {
 				</thead>
 				<tbody>
 					<?php if ( ! $rows ) : ?>
-						<tr><td colspan="7" class="lu3g-empty"><?php esc_html_e( 'Nessuna prenotazione con questi filtri.', 'lu3g-booking' ); ?></td></tr>
+						<tr><td colspan="8" class="lu3g-empty"><?php echo esc_html( $trash ? __( 'Il cestino è vuoto.', 'lu3g-booking' ) : __( 'Nessuna prenotazione con questi filtri.', 'lu3g-booking' ) ); ?></td></tr>
 					<?php endif; ?>
 					<?php foreach ( $rows as $b ) : ?>
 						<?php $link = self::url( '-list', array( 'id' => (int) $b['id'] ) ); ?>
+						<?php $locked = ! $trash && in_array( $b['status'], LU3G_Booking_Bookings::ACTIVE, true ); ?>
 						<tr class="lu3g-row">
+							<td class="c-check"><input type="checkbox" name="ids[]" value="<?php echo (int) $b['id']; ?>" form="lu3g-bulk" data-bulk-item<?php echo $locked ? ' disabled title="' . esc_attr__( 'Prenotazione attiva: prima annullala dalla sua scheda', 'lu3g-booking' ) . '"' : ''; ?> aria-label="<?php echo esc_attr( sprintf( __( 'Seleziona la prenotazione %d', 'lu3g-booking' ), (int) $b['id'] ) ); ?>"></td>
 							<td class="lu3g-muted c-id"><a href="<?php echo esc_url( $link ); ?>"><?php echo (int) $b['id']; ?></a></td>
 							<td class="c-guest">
 								<a class="lu3g-strong lu3g-row__link" href="<?php echo esc_url( $link ); ?>"><?php echo esc_html( trim( $b['first_name'] . ' ' . $b['last_name'] ) ?: '—' ); ?></a>
@@ -397,9 +426,85 @@ class LU3G_Booking_Admin {
 				</tbody>
 			</table>
 		</div>
+		<script>
+		( function () {
+			var f = document.getElementById( 'lu3g-bulk' );
+			if ( ! f || ! f.querySelector( '[data-bulk-all]' ) ) { return; }
+			var all = f.querySelector( '[data-bulk-all]' ), go = f.querySelector( '[data-bulk-go]' ), out = f.querySelector( '[data-bulk-count]' );
+			var items = function () { return Array.prototype.slice.call( document.querySelectorAll( '[data-bulk-item]:not(:disabled)' ) ); };
+			function sync() {
+				var on = items().filter( function ( c ) { return c.checked; } ).length;
+				go.disabled = ! on;
+				out.textContent = on ? on + ( 1 === on ? ' selezionata' : ' selezionate' ) : '';
+				all.checked = on > 0 && on === items().length;
+				all.indeterminate = on > 0 && on < items().length;
+			}
+			all.addEventListener( 'change', function () { items().forEach( function ( c ) { c.checked = all.checked; } ); sync(); } );
+			document.addEventListener( 'change', function ( e ) { if ( e.target.matches && e.target.matches( '[data-bulk-item]' ) ) { sync(); } } );
+			sync();
+		}() );
+		</script>
 		<?php
 		self::pagination( $total, $per, $paged );
 		self::close();
+	}
+
+	/** Esito dell'ultima azione sul cestino. */
+	private static function bulk_notice(): void {
+		$key = 'lu3g_booking_bulk_' . get_current_user_id();
+		$msg = get_transient( $key );
+		if ( ! is_string( $msg ) || '' === $msg ) {
+			return;
+		}
+		delete_transient( $key );
+		echo '<div class="notice notice-success"><p>' . esc_html( $msg ) . '</p></div>';
+	}
+
+	/** Cestino (0.10.8): sposta nel cestino o ripristina più prenotazioni. Le nasconde soltanto: niente si cancella. */
+	public static function handle_bulk(): void {
+		if ( ! current_user_can( self::CAP ) ) {
+			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
+		}
+		check_admin_referer( 'lu3g_booking_bulk' );
+		global $wpdb;
+		$t    = LU3G_Booking_DB::table( 'bookings' );
+		$op   = 'restore' === ( $_POST['op'] ?? '' ) ? 'restore' : 'trash';
+		$ids  = array_values( array_unique( array_filter( array_map( 'absint', (array) wp_unslash( $_POST['ids'] ?? array() ) ) ) ) );
+		$done = array();
+		$skip = 0;
+		foreach ( $ids as $id ) {
+			$b = LU3G_Booking_Bookings::get( $id );
+			if ( ! $b ) {
+				continue;
+			}
+			if ( 'trash' === $op ) {
+				if ( in_array( $b['status'], LU3G_Booking_Bookings::ACTIVE, true ) ) {
+					++$skip; // le prenotazioni attive non si nascondono: prima si annullano
+					continue;
+				}
+				$ok = $wpdb->query( $wpdb->prepare( "UPDATE {$t} SET trashed_at = %s WHERE id = %d AND trashed_at IS NULL", current_time( 'mysql', true ), $id ) );
+			} else {
+				$ok = $wpdb->query( $wpdb->prepare( "UPDATE {$t} SET trashed_at = NULL WHERE id = %d AND trashed_at IS NOT NULL", $id ) );
+			}
+			if ( $ok ) {
+				$done[] = $id;
+			}
+		}
+		$n    = count( $done );
+		$user = wp_get_current_user();
+		$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+		if ( $n ) {
+			LU3G_Booking_Log::add( sprintf( 'Prenotazioni %s%s: n. %s.', 'trash' === $op ? 'spostate nel cestino' : 'ripristinate dal cestino', $who, implode( ', ', $done ) ) );
+		}
+		$msg = 'trash' === $op
+			? sprintf( _n( '%d prenotazione spostata nel cestino.', '%d prenotazioni spostate nel cestino.', $n, 'lu3g-booking' ), $n )
+			: sprintf( _n( '%d prenotazione ripristinata.', '%d prenotazioni ripristinate.', $n, 'lu3g-booking' ), $n );
+		if ( $skip ) {
+			$msg .= ' ' . sprintf( _n( '%d è ancora attiva e non è stata spostata: annullala prima dalla sua scheda.', '%d sono ancora attive e non sono state spostate: annullale prima dalla loro scheda.', $skip, 'lu3g-booking' ), $skip );
+		}
+		set_transient( 'lu3g_booking_bulk_' . get_current_user_id(), $msg, MINUTE_IN_SECONDS );
+		wp_safe_redirect( self::url( '-list', 'trash' === $op ? array() : array( 'cestino' => 1 ) ) );
+		exit;
 	}
 
 	private static function page_detail( int $id ): void {

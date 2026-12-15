@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.8
+- **Date liberate anche su Airbnb e Booking.com**: dopo "Sblocca" nel Calendario e dopo "Annulla prenotazione" il plugin rimanda subito a Beds24 il calendario dell'alloggio, così Beds24 riapre le date sui portali (prima Beds24 liberava le date solo per sé). Se il rinvio non riesce lo dice e lo scrive nel Registro.
+- "Sblocca" ora mette il blocco come cancellato in Beds24 invece di eliminarlo (l'eliminazione resta come ripiego): Beds24 lo tratta come una cancellazione e la comunica ai portali.
+- Il modulo del sito chiede sempre le date occupate aggiornate: niente più date liberate che restano barrate per colpa di una cache.
+- **Cestino** nelle Prenotazioni: caselle di selezione, "Seleziona tutte" e "Sposta nel cestino". Il cestino nasconde e basta, non cancella niente, e da lì si ripristina. Le prenotazioni attive non si possono selezionare: prima si annullano dalla loro scheda.
+- Aggiornamento del database: nuova colonna `trashed_at`, applicata da sola.
+
 ## 0.10.7
 - Il riquadro **"Airbnb e Booking.com"** è in cima al Calendario, sempre visibile, con il pulsante **"Aggiorna ora tutti gli alloggi"**: rimanda a Beds24 prezzi e soggiorno dei prossimi 12 mesi di ogni alloggio e Beds24 li rinvia subito ad Airbnb e Booking.com insieme alla disponibilità.
 - **Aggiornamento automatico**: dallo stesso riquadro si sceglie ogni quanto farlo da solo (spento, ogni ora, 3, 6, 12 o 24 ore; di partenza ogni 6 ore). Ogni aggiornamento, manuale o automatico, finisce nel Registro, e il riquadro mostra l'ultimo con data e ora.

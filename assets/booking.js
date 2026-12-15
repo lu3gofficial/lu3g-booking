@@ -290,7 +290,7 @@
 			state.loading = true;
 			state.loadError = false;
 			render();
-			return api( '/disponibilita?dimora=' + encodeURIComponent( id ) + '&da=' + today + '&a=' + lastDay ).then( function ( d ) {
+			return api( '/disponibilita?dimora=' + encodeURIComponent( id ) + '&da=' + today + '&a=' + lastDay + '&t=' + Date.now() ).then( function ( d ) {
 				state.busy[ id ] = new Set( d.non_disponibili || [] );
 			} ).catch( function () {
 				state.loadError = true;
