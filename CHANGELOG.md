@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.3
+- Calendari delle date: le frecce per cambiare mese e il pulsante "Oggi" chiudevano il calendario invece di spostarsi. Ora cambiano mese e il calendario resta aperto.
+
 ## 0.10.2
 - Nuova prenotazione e Calendario (Blocca date, Prezzi e soggiorno): al posto del calendario del browser, che non si può personalizzare, c'è un selettore di date nello stile del pannello. La data si legge per esteso (es. "Mer 16 dic 2026"), il periodo scelto è evidenziato, e su telefono il calendario sale dal basso con caselle grandi.
 - Nella nuova prenotazione il calendario segna a righe le notti già occupate dell'alloggio: non si possono scegliere come arrivo, e la partenza non può superarle. Scelto l'arrivo, si apre subito il calendario della partenza.

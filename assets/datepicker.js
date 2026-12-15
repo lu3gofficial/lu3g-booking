@@ -310,6 +310,11 @@
 	}
 
 	document.addEventListener( 'click', function ( e ) {
+		// il clic su una freccia o su "Oggi" ridisegna il mese: il pulsante cliccato non è più nella pagina,
+		// ma il clic era dentro il calendario e non lo deve chiudere
+		if ( ! e.target.isConnected ) {
+			return;
+		}
 		if ( open && ! open.wrap.contains( e.target ) && ! ( open.lab && open.lab.contains( e.target ) ) ) {
 			open.hide();
 		}
