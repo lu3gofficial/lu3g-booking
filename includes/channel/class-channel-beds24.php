@@ -23,6 +23,12 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 	const TOKEN_CACHE  = 'lu3g_booking_beds24_token';
 	const AVAIL_PREFIX = 'lu3g_booking_b24_avail_';
 	const MIN_PREFIX   = 'lu3g_booking_b24_min_';
+	const LIMIT_FLAG   = 'lu3g_booking_b24_limit'; // limite crediti raggiunto: fino a quando (0.10.11)
+
+	private static function limit_error( int $seconds ): WP_Error {
+		$min = max( 1, (int) ceil( $seconds / 60 ) );
+		return new WP_Error( 'lu3g_b24_limit', sprintf( _n( 'Beds24 ha raggiunto il limite di richieste (100 ogni 5 minuti): riprova tra %d minuto.', 'Beds24 ha raggiunto il limite di richieste (100 ogni 5 minuti): riprova tra %d minuti.', $min, 'lu3g-booking' ), $min ) );
+	}
 
 	public function name(): string {
 		return 'Beds24';
@@ -588,6 +594,10 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 		if ( is_wp_error( $token ) ) {
 			return $token;
 		}
+		$until = (int) get_transient( self::LIMIT_FLAG );
+		if ( $until > time() ) {
+			return self::limit_error( $until - time() ); // limite raggiunto: non sprechiamo altre chiamate
+		}
 		$url  = self::API . $path . ( $query ? '?' . http_build_query( $query ) : '' );
 		$args = array(
 			'method'  => $method,
@@ -603,10 +613,18 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 			LU3G_Booking_Log::error( 'Beds24: errore di rete su ' . $path . ': ' . $r->get_error_message() );
 			return $r;
 		}
-		$code      = (int) wp_remote_retrieve_response_code( $r );
-		$remaining = wp_remote_retrieve_header( $r, 'x-five-min-limit-remaining' );
-		if ( '' !== $remaining && (int) $remaining < 20 ) {
-			LU3G_Booking_Log::add( 'Beds24: crediti API quasi esauriti (' . $remaining . ' rimasti nei 5 minuti).', null, 'warning' );
+		$code = (int) wp_remote_retrieve_response_code( $r );
+		// Intestazioni dei crediti come le chiama Beds24 (prima leggevamo un nome sbagliato: l'avviso non partiva mai). 0.10.11
+		$remaining = wp_remote_retrieve_header( $r, 'x-fivemincreditlimit-remaining' );
+		$resets    = (int) wp_remote_retrieve_header( $r, 'x-fivemincreditlimit-resetsin' );
+		if ( '' !== $remaining && (int) $remaining < 20 && 429 !== $code ) {
+			LU3G_Booking_Log::add( 'Beds24: crediti API quasi esauriti (' . (int) $remaining . ' rimasti, si ricaricano tra ' . max( 1, (int) ceil( $resets / 60 ) ) . ' min).', null, 'warning' );
+		}
+		if ( 429 === $code ) {
+			$wait = $resets > 0 ? min( $resets, 300 ) : 300;
+			set_transient( self::LIMIT_FLAG, time() + $wait, $wait );
+			LU3G_Booking_Log::error( 'Beds24: limite di 100 crediti ogni 5 minuti raggiunto su ' . $method . ' ' . $path . '. Nuove richieste tra ' . max( 1, (int) ceil( $wait / 60 ) ) . ' min.' );
+			return self::limit_error( $wait );
 		}
 		if ( 401 === $code ) {
 			delete_transient( self::TOKEN_CACHE );

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.11
+- Tolto il doppio invio della 0.10.9: rimandare a Beds24 valori identici non cambia niente (il registro attività di Beds24 non li registra nemmeno) e consumava crediti API.
+- **Limite di richieste Beds24** (100 crediti ogni 5 minuti): se viene raggiunto (HTTP 429) il pannello dice chiaramente quanti minuti aspettare e il plugin smette di chiamare Beds24 fino ad allora, invece di sprecare altre richieste.
+- Corretto il nome dell'intestazione dei crediti rimasti: l'avviso "crediti quasi esauriti" nel Registro non partiva mai.
+
 ## 0.10.10
 - Nel Calendario il pulsante "Aggiorna Airbnb e Booking" in testata non compare: c'è già il riquadro con "Aggiorna ora tutti gli alloggi". Resta nelle altre viste.
 
