@@ -83,6 +83,7 @@ class LU3G_Booking_Calendar {
 		$prev  = gmdate( 'Y-m', strtotime( $from . ' -1 month' ) );
 		$next  = gmdate( 'Y-m', strtotime( $from . ' +1 month' ) );
 
+		LU3G_Booking_Admin::hide_sync_action(); // c'è già il riquadro "Aggiorna ora tutti gli alloggi"
 		LU3G_Booking_Admin::open( __( 'Calendario', 'lu3g-booking' ) );
 		self::flash();
 

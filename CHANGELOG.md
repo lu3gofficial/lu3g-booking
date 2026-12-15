@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.10
+- Nel Calendario il pulsante "Aggiorna Airbnb e Booking" in testata non compare: c'è già il riquadro con "Aggiorna ora tutti gli alloggi". Resta nelle altre viste.
+
 ## 0.10.9
 - Pulsante **"Aggiorna Airbnb e Booking"** in testata, in tutte le viste (Panoramica, Prenotazioni, Calendario, Registro): fa lo stesso di "Aggiorna ora tutti gli alloggi" e porta al Calendario con il risultato. Mentre lavora mostra "Aggiorno…".
 - Ogni aggiornamento (pulsanti, automatico, dopo Sblocca o Annulla) manda il calendario a Beds24 due volte, a 3 secondi di distanza, come premere il pulsante due volte: in prova funzionava meglio così.
