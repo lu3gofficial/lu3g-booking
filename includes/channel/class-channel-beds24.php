@@ -481,6 +481,42 @@ class LU3G_Booking_Channel_Beds24 implements LU3G_Booking_Channel {
 		return $this->is_success( $res ) ? true : new WP_Error( 'lu3g_b24_cal', 'Beds24 non ha accettato la modifica di prezzi e soggiorno.' );
 	}
 
+	/**
+	 * Riscrive in Beds24 più periodi in una volta (0.10.6): [ [ 'from', 'to', 'price', 'min', 'max' ], … ].
+	 * Serve a rimandare ai portali prezzi e soggiorno quando un aggiornamento verso Airbnb non è andato a buon fine.
+	 * @return true|WP_Error
+	 */
+	public function set_room_calendar_ranges( int $dimora_id, array $ranges ) {
+		$room = $this->room_id( $dimora_id );
+		if ( is_wp_error( $room ) ) {
+			return $room;
+		}
+		$cal = array();
+		foreach ( $ranges as $r ) {
+			$row = array( 'from' => $r['from'], 'to' => $r['to'], 'price1' => round( (float) $r['price'], 2 ) );
+			if ( ! empty( $r['min'] ) ) {
+				$row['minStay'] = (int) $r['min'];
+			}
+			if ( isset( $r['max'] ) ) {
+				$row['maxStay'] = (int) $r['max'];
+			}
+			$cal[] = $row;
+		}
+		foreach ( array_chunk( $cal, 100 ) as $chunk ) {
+			$res = $this->request( 'POST', '/inventory/rooms/calendar', array(), array( array( 'roomId' => (int) $room, 'calendar' => $chunk ) ) );
+			if ( is_wp_error( $res ) ) {
+				self::flush_cache( $dimora_id );
+				return $res;
+			}
+			if ( ! $this->is_success( $res ) ) {
+				self::flush_cache( $dimora_id );
+				return new WP_Error( 'lu3g_b24_cal', 'Beds24 non ha accettato i prezzi rimandati.' );
+			}
+		}
+		self::flush_cache( $dimora_id );
+		return true;
+	}
+
 	/* ---------- Utilità ---------- */
 
 	private function room_id( int $dimora_id ) {

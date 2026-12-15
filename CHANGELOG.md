@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.6
+- Calendario: nuovo riquadro **"Sincronizzazione con Airbnb"**. Legge da Beds24 i prossimi 12 mesi e segnala quello che fa rifiutare gli aggiornamenti ad Airbnb: prezzi sotto i 10 €, notti senza prezzo, notti massime diverse dal solito (es. un 5 rimasto da una prova in mezzo a 30). Verde se è tutto a posto, rosso (e aperto) se c'è un prezzo che Airbnb rifiuta.
+- Pulsante **"Rimanda i prossimi 12 mesi"**: rilegge prezzi, notti minime e massime da Beds24 e li riscrive uguali, così Beds24 li rinvia ad Airbnb e Booking.com (come il pulsante "Update" della pagina Airbnb di Beds24). Resta disattivato finché c'è un prezzo sotto i 10 €. L'operazione finisce nel Registro.
+
 ## 0.10.5
 - **Misurazione con Google Tag Manager**: il modulo manda eventi nel `dataLayer` nel formato e-commerce di GA4.
   - `begin_checkout` quando si invia il modulo (prima del pagamento), con alloggio, notti, totale, date e ospiti.

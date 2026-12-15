@@ -21,6 +21,7 @@ class LU3G_Booking_Calendar {
 		add_action( 'admin_post_lu3g_booking_block', array( __CLASS__, 'handle_block' ) );
 		add_action( 'admin_post_lu3g_booking_unblock', array( __CLASS__, 'handle_unblock' ) );
 		add_action( 'admin_post_lu3g_booking_prices', array( __CLASS__, 'handle_prices' ) );
+		add_action( 'admin_post_lu3g_booking_resync', array( __CLASS__, 'handle_resync' ) );
 	}
 
 	/** Alloggi pubblicati con l'ID della camera Beds24. */
@@ -157,6 +158,7 @@ class LU3G_Booking_Calendar {
 			) ) . '</p>';
 		}
 		?>
+		<?php self::health( $channel, $unit, $month, $today ); ?>
 		<div class="lu3g-cal-legend">
 			<span><i class="lu3g-cal-sw is-free"></i><?php esc_html_e( 'Libera', 'lu3g-booking' ); ?></span>
 			<span><i class="lu3g-cal-sw is-booked"></i><?php esc_html_e( 'Prenotata', 'lu3g-booking' ); ?></span>
@@ -350,6 +352,203 @@ class LU3G_Booking_Calendar {
 			wp_date( 'j M Y', $p ),
 			sprintf( _n( '%d notte', '%d notti', $n, 'lu3g-booking' ), $n )
 		);
+	}
+
+	/* =========================================================
+	 * Controllo per Airbnb (0.10.6)
+	 * ========================================================= */
+
+	const HEALTH_DAYS = 365;
+
+	/** Prezzi e soggiorno dei prossimi 12 mesi da Beds24 (in cache 10 minuti). */
+	private static function year_rates( LU3G_Booking_Channel_Beds24 $channel, int $unit, string $today ) {
+		$key   = 'lu3g_booking_health_' . $unit;
+		$cache = get_transient( $key );
+		if ( is_array( $cache ) && ( $cache['from'] ?? '' ) === $today ) {
+			return $cache['rates'];
+		}
+		$rates = $channel->room_calendar( $unit, $today, self::next_day( $today, self::HEALTH_DAYS - 1 ) );
+		if ( ! is_wp_error( $rates ) ) {
+			set_transient( $key, array( 'from' => $today, 'rates' => $rates ), 10 * MINUTE_IN_SECONDS );
+		}
+		return $rates;
+	}
+
+	/** Giorni consecutivi raggruppati in periodi leggibili ("27 mag – 31 mag 2027"). */
+	private static function spans( array $days ): array {
+		sort( $days );
+		$out = array();
+		$a   = null;
+		$b   = null;
+		foreach ( $days as $d ) {
+			if ( null !== $b && self::next_day( $b ) === $d ) {
+				$b = $d;
+				continue;
+			}
+			if ( null !== $a ) {
+				$out[] = array( $a, $b );
+			}
+			$a = $d;
+			$b = $d;
+		}
+		if ( null !== $a ) {
+			$out[] = array( $a, $b );
+		}
+		return $out;
+	}
+
+	private static function span_text( array $spans, int $max = 4 ): string {
+		$fmt = static fn( $d ) => wp_date( 'j M Y', strtotime( $d . ' 12:00:00' ) );
+		$txt = array_map( static fn( $s ) => $s[0] === $s[1] ? $fmt( $s[0] ) : $fmt( $s[0] ) . ' – ' . $fmt( $s[1] ), array_slice( $spans, 0, $max ) );
+		return implode( ', ', $txt ) . ( count( $spans ) > $max ? sprintf( ' e altri %d periodi', count( $spans ) - $max ) : '' );
+	}
+
+	/**
+	 * Problemi che fanno rifiutare ad Airbnb gli aggiornamenti di Beds24, nei prossimi 12 mesi.
+	 * @return array [ 'low' => spans, 'missing' => spans, 'max' => [ [ spans, valore ] ], 'mode' => int ]
+	 */
+	private static function issues( array $rates, string $today ): array {
+		$low     = array();
+		$missing = array();
+		$maxes   = array();
+		for ( $d = $today, $i = 0; $i < self::HEALTH_DAYS; $d = self::next_day( $d ), $i++ ) {
+			$r = $rates[ $d ] ?? null;
+			if ( ! is_array( $r ) || null === $r['price'] ) {
+				$missing[] = $d;
+				continue;
+			}
+			if ( (float) $r['price'] < self::MIN_PRICE ) {
+				$low[] = $d;
+			}
+			$maxes[ $d ] = (int) $r['max'];
+		}
+		// notti massime diverse da quelle usate quasi ovunque (es. un 5 rimasto da una prova in mezzo a 30)
+		$mode  = $maxes ? (int) array_search( max( array_count_values( $maxes ) ), array_count_values( $maxes ), true ) : 0;
+		$odd   = array();
+		foreach ( $maxes as $d => $m ) {
+			if ( $m !== $mode && $m > 0 ) {
+				$odd[ $m ][] = $d;
+			}
+		}
+		$max = array();
+		foreach ( $odd as $m => $days ) {
+			$max[] = array( self::spans( $days ), $m );
+		}
+		return array( 'low' => self::spans( $low ), 'missing' => self::spans( $missing ), 'max' => $max, 'mode' => $mode );
+	}
+
+	private static function health( LU3G_Booking_Channel_Beds24 $channel, int $unit, string $month, string $today ): void {
+		$rates = self::year_rates( $channel, $unit, $today );
+		if ( is_wp_error( $rates ) ) {
+			return; // senza prezzi leggibili il calendario funziona lo stesso
+		}
+		$x    = self::issues( $rates, $today );
+		$bad  = $x['low'] || $x['missing'];
+		$list = array();
+		if ( $x['low'] ) {
+			$list[] = sprintf( __( 'Prezzo sotto i %1$d €: %2$s. Airbnb rifiuta tutto l\'aggiornamento, blocchi compresi: correggilo con "Prezzi e soggiorno".', 'lu3g-booking' ), self::MIN_PRICE, self::span_text( $x['low'] ) );
+		}
+		if ( $x['missing'] ) {
+			$list[] = sprintf( __( 'Senza prezzo in Beds24: %s. Airbnb non riceve un prezzo per queste notti: impostalo con "Prezzi e soggiorno".', 'lu3g-booking' ), self::span_text( $x['missing'] ) );
+		}
+		foreach ( $x['max'] as $m ) {
+			$list[] = sprintf( __( 'Notti massime %1$d invece di %2$d: %3$s. Se non è voluto, correggilo con "Prezzi e soggiorno".', 'lu3g-booking' ), $m[1], $x['mode'], self::span_text( $m[0] ) );
+		}
+		?>
+		<details class="lu3g-card lu3g-sync<?php echo $bad ? ' is-bad' : ( $list ? ' is-warn' : ' is-ok' ); ?>"<?php echo $bad ? ' open' : ''; ?>>
+			<summary>
+				<strong><?php esc_html_e( 'Sincronizzazione con Airbnb', 'lu3g-booking' ); ?></strong>
+				<span>
+					<?php
+					if ( $bad ) {
+						esc_html_e( 'Ci sono prezzi che Airbnb rifiuta: le date potrebbero non aggiornarsi.', 'lu3g-booking' );
+					} elseif ( $list ) {
+						esc_html_e( 'Prezzi a posto, c\'è da controllare il soggiorno massimo.', 'lu3g-booking' );
+					} else {
+						esc_html_e( 'Prezzi dei prossimi 12 mesi a posto.', 'lu3g-booking' );
+					}
+					?>
+				</span>
+			</summary>
+			<?php if ( $list ) : ?>
+				<ul class="lu3g-sync__list">
+					<?php foreach ( $list as $li ) : ?>
+						<li><?php echo esc_html( $li ); ?></li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" class="lu3g-sync__form">
+				<input type="hidden" name="action" value="lu3g_booking_resync">
+				<input type="hidden" name="alloggio" value="<?php echo (int) $unit; ?>">
+				<input type="hidden" name="mese" value="<?php echo esc_attr( $month ); ?>">
+				<?php wp_nonce_field( 'lu3g_booking_resync' ); ?>
+				<?php LU3G_Booking_Admin::form_context(); ?>
+				<p class="lu3g-help"><?php esc_html_e( 'Se su Airbnb vedi date aperte o prezzi diversi da Beds24, rimanda a Beds24 prezzi e soggiorno dei prossimi 12 mesi: Beds24 li rinvia ad Airbnb e Booking.com insieme alla disponibilità.', 'lu3g-booking' ); ?></p>
+				<button class="button"<?php echo $x['low'] ? ' disabled' : ''; ?>><?php esc_html_e( 'Rimanda i prossimi 12 mesi', 'lu3g-booking' ); ?></button>
+			</form>
+		</details>
+		<?php
+	}
+
+	public static function handle_resync(): void {
+		if ( ! current_user_can( LU3G_Booking_Admin::CAP ) ) {
+			wp_die( esc_html__( 'Non hai il permesso di farlo.', 'lu3g-booking' ), 403 );
+		}
+		check_admin_referer( 'lu3g_booking_resync' );
+		$unit    = absint( $_POST['alloggio'] ?? 0 );
+		$month   = sanitize_text_field( wp_unslash( $_POST['mese'] ?? '' ) );
+		$today   = wp_date( 'Y-m-d' );
+		$channel = self::channel();
+		if ( ! $channel || ! isset( self::units()[ $unit ] ) ) {
+			self::done( 'error', __( 'Alloggio non valido o Beds24 non attivo.', 'lu3g-booking' ), $unit, $month );
+		}
+		delete_transient( 'lu3g_booking_health_' . $unit );
+		$rates = $channel->room_calendar( $unit, $today, self::next_day( $today, self::HEALTH_DAYS - 1 ) );
+		if ( is_wp_error( $rates ) ) {
+			self::done( 'error', sprintf( __( 'Non riesco a leggere i prezzi da Beds24: %s', 'lu3g-booking' ), $rates->get_error_message() ), $unit, $month );
+		}
+		$x = self::issues( $rates, $today );
+		if ( $x['low'] ) {
+			self::done( 'error', sprintf( __( 'Prima correggi i prezzi sotto i %1$d € (%2$s): con quelli Airbnb rifiuterebbe di nuovo tutto.', 'lu3g-booking' ), self::MIN_PRICE, self::span_text( $x['low'] ) ), $unit, $month );
+		}
+		// periodi consecutivi con gli stessi valori, solo le notti che hanno un prezzo
+		$ranges = array();
+		$cur    = null;
+		$nights = 0;
+		for ( $d = $today, $i = 0; $i < self::HEALTH_DAYS; $d = self::next_day( $d ), $i++ ) {
+			$r = $rates[ $d ] ?? null;
+			if ( ! is_array( $r ) || null === $r['price'] ) {
+				if ( $cur ) {
+					$ranges[] = $cur;
+					$cur      = null;
+				}
+				continue;
+			}
+			++$nights;
+			if ( $cur && self::next_day( $cur['to'] ) === $d && (float) $cur['price'] === (float) $r['price'] && $cur['min'] === (int) $r['min'] && $cur['max'] === (int) $r['max'] ) {
+				$cur['to'] = $d;
+				continue;
+			}
+			if ( $cur ) {
+				$ranges[] = $cur;
+			}
+			$cur = array( 'from' => $d, 'to' => $d, 'price' => (float) $r['price'], 'min' => (int) $r['min'], 'max' => (int) $r['max'] );
+		}
+		if ( $cur ) {
+			$ranges[] = $cur;
+		}
+		if ( ! $ranges ) {
+			self::done( 'error', __( 'In Beds24 non ci sono prezzi nei prossimi 12 mesi da rimandare.', 'lu3g-booking' ), $unit, $month );
+		}
+		$res  = $channel->set_room_calendar_ranges( $unit, $ranges );
+		$user = wp_get_current_user();
+		$who  = $user && $user->exists() ? ' da ' . $user->user_login : '';
+		if ( is_wp_error( $res ) ) {
+			LU3G_Booking_Log::error( 'Prezzi dei prossimi 12 mesi non rimandati a Beds24 (' . get_the_title( $unit ) . '): ' . $res->get_error_message() );
+			self::done( 'error', $res->get_error_message(), $unit, $month );
+		}
+		LU3G_Booking_Log::add( sprintf( 'Prezzi e soggiorno dei prossimi 12 mesi rimandati a Beds24%s: %s, %d notti in %d periodi.', $who, get_the_title( $unit ), $nights, count( $ranges ) ) );
+		self::done( 'ok', sprintf( __( 'Rimandati a Beds24 prezzi e soggiorno di %1$d notti. Beds24 li invia ad Airbnb e Booking.com entro qualche minuto: controlla tra un po\' che le date su Airbnb siano giuste.', 'lu3g-booking' ), $nights ), $unit, $month );
 	}
 
 	private static function flash(): void {
