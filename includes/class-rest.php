@@ -205,7 +205,7 @@ class LU3G_Booking_REST {
 		if ( ! $b ) {
 			return self::error( new WP_Error( 'lu3g_404', 'Prenotazione non trovata.' ), 404 );
 		}
-		return new WP_REST_Response( array(
+		$out = array(
 			// per la misurazione (dataLayer, 0.10.5): numero della prenotazione, alloggio, notti, totale in euro
 			'id'       => (int) $b['id'],
 			'dimora_id' => LU3G_Booking_Bookings::main_id( (int) $b['dimora_id'] ),
@@ -220,7 +220,21 @@ class LU3G_Booking_REST {
 			'ospiti'   => (int) $b['guests'],
 			'pagato'   => LU3G_Booking_Pricing::format( (int) $b['amount_paid'] ),
 			'totale'   => LU3G_Booking_Pricing::format( (int) $b['amount_total'] ),
-		), 200 );
+		);
+		$done = in_array( $b['status'], array( 'pagata', 'confermata', 'prova' ), true );
+		// Prova o pagamento con le chiavi di test di Stripe: gli eventi partono con test_mode (0.10.14).
+		$out['test'] = 'prova' === $b['status'] || ( 'stripe' === $b['provider'] && class_exists( 'LU3G_Booking_Stripe' ) && LU3G_Booking_Stripe::test_mode() );
+		if ( $done ) {
+			// Solo per chi ha il token della prenotazione e solo a prenotazione conclusa: il browser li passa a
+			// LU3G Conversion Tracker, che li cifra (SHA-256) e li usa solo con il consenso. Mai nel dataLayer in chiaro.
+			$out['contatto'] = array(
+				'email'    => (string) $b['email'],
+				'telefono' => (string) $b['phone'],
+			);
+		}
+		$resp = new WP_REST_Response( $out, 200 );
+		$resp->header( 'Cache-Control', 'no-store, private, max-age=0' );
+		return $resp;
 	}
 
 	public static function beds24_webhook( WP_REST_Request $r ) {

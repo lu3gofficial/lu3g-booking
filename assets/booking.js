@@ -21,8 +21,7 @@
 	 * Le prenotazioni di prova mandano gli stessi eventi con lu3g_prova: true e l'ID che inizia con PROVA-.
 	 * d = { id, dimora, nome, valore (euro), notti, ospiti, arrivo, partenza, prova }
 	 */
-	function track( name, d ) {
-		var dl = ( window.dataLayer = window.dataLayer || [] );
+	function ecommerceOf( d ) {
 		var nights = Math.max( 1, parseInt( d.notti, 10 ) || 1 );
 		var value = Math.round( ( Number( d.valore ) || 0 ) * 100 ) / 100;
 		var ecommerce = {
@@ -39,17 +38,58 @@
 		if ( d.id ) {
 			ecommerce.transaction_id = ( d.prova ? 'PROVA-' : '' ) + d.id;
 		}
-		dl.push( { ecommerce: null } ); // GA4: svuota l'evento e-commerce precedente
-		dl.push( {
-			event: name,
-			ecommerce: ecommerce,
+		return ecommerce;
+	}
+	function extrasOf( d ) {
+		return {
 			lu3g_prova: !! d.prova,
 			lu3g_arrivo: d.arrivo || '',
 			lu3g_partenza: d.partenza || '',
 			lu3g_ospiti: parseInt( d.ospiti, 10 ) || 0
-		} );
+		};
+	}
+	function track( name, d ) {
+		var dl = ( window.dataLayer = window.dataLayer || [] );
+		var msg = extrasOf( d );
+		msg.event = name;
+		msg.ecommerce = ecommerceOf( d );
+		dl.push( { ecommerce: null } ); // GA4: svuota l'evento e-commerce precedente
+		dl.push( msg );
 	}
 	window.lu3gTrack = track;
+
+	/**
+	 * Prenotazione conclusa (0.10.14). Con LU3G Conversion Tracker attivo l'evento passa da lui: schema lu3g, test_mode,
+	 * conversione Ads ed email/telefono cifrati (SHA-256) solo con il consenso ad_user_data; "ecommerce" resta nello
+	 * stesso evento per chi lo usa già. Senza il tracker: lo stesso evento di prima, senza dati personali.
+	 * contatto = { email, telefono } da /stato: non va mai nel dataLayer in chiaro.
+	 */
+	function trackPurchase( d, contatto ) {
+		var ec = ecommerceOf( d );
+		var api = window.lu3gCT;
+		if ( api && typeof api.track === 'function' ) {
+			var extra = extrasOf( d );
+			extra.ecommerce = ec;
+			var c = contatto || {};
+			api.track( {
+				event: 'purchase',
+				source: 'lu3g_booking',
+				event_id: ec.transaction_id,
+				transaction_id: ec.transaction_id,
+				value: ec.value,
+				currency: ec.currency,
+				item_id: ec.items[ 0 ].item_id,
+				item_name: ec.items[ 0 ].item_name,
+				quantity: ec.items[ 0 ].quantity,
+				test: !! ( d.prova || d.test ),
+				email: c.email || '',
+				phone: c.telefono || '',
+				extra: extra
+			} );
+			return;
+		}
+		track( 'purchase', d );
+	}
 
 	/* ---------- Utilità ---------- */
 
@@ -896,7 +936,7 @@
 						window.localStorage.setItem( key, '1' );
 					} catch ( e ) {}
 					if ( ! seen && s.id ) {
-						track( 'purchase', {
+						trackPurchase( {
 							id: s.id,
 							dimora: s.dimora_id,
 							nome: s.dimora,
@@ -906,8 +946,9 @@
 							ospiti: s.ospiti,
 							arrivo: s.arrivo,
 							partenza: s.partenza,
-							prova: s.stato === 'prova'
-						} );
+							prova: s.stato === 'prova',
+							test: !! s.test
+						}, s.contatto );
 					}
 				}
 				if ( s.stato === 'prova' ) {

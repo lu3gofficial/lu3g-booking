@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.14
+- **Misurazione delle prenotazioni con LU3G Conversion Tracker (1.5.0 o successivo)**: sulla pagina di esito, a prenotazione pagata, confermata o di prova, l'evento `purchase` passa dal tracker. Arriva con lo schema `lu3g` (`source` = `lu3g_booking`, `transaction_id`, valore = totale del soggiorno, valuta) e con la conversione Google Ads `booking`. Email e telefono dell'ospite sono cifrati (SHA-256) dal tracker solo con il consenso `ad_user_data`: mai in chiaro nel dataLayer. L'oggetto `ecommerce` di GA4 resta nello stesso evento, quindi le configurazioni GTM che lo usano già continuano a funzionare.
+- Prove e pagamenti fatti con le chiavi di test di Stripe arrivano con `test_mode: true`, esclusi dagli attivatori di produzione.
+- Senza il tracker resta l'evento di prima (0.10.5), senza dati personali.
+- `/stato` restituisce email e telefono solo a chi ha il token della prenotazione e solo a prenotazione conclusa, e non va in cache.
+
 ## 0.10.13
 - Ricerca dal vivo: mentre carica compare una rotellina nella casella di ricerca e una barra animata sopra l'elenco, che si attenua finché arrivano i risultati.
 
