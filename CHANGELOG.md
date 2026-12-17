@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.15
+- **Calendario → Prezzi e soggiorno**: dopo aver salvato le notti minime il plugin rilegge Beds24. Se Beds24 tiene un minimo più alto (il "Minimum Stay" della camera fa da soglia: un minimo per periodo più basso viene salvato ma non vale), compare un errore che spiega dove abbassarlo, e lo stesso finisce nel Registro. Prima il salvataggio sembrava riuscito.
+
 ## 0.10.14
 - **Misurazione delle prenotazioni con LU3G Conversion Tracker (1.5.0 o successivo)**: sulla pagina di esito, a prenotazione pagata, confermata o di prova, l'evento `purchase` passa dal tracker. Arriva con lo schema `lu3g` (`source` = `lu3g_booking`, `transaction_id`, valore = totale del soggiorno, valuta) e con la conversione Google Ads `booking`. Email e telefono dell'ospite sono cifrati (SHA-256) dal tracker solo con il consenso `ad_user_data`: mai in chiaro nel dataLayer. L'oggetto `ecommerce` di GA4 resta nello stesso evento, quindi le configurazioni GTM che lo usano già continuano a funzionare.
 - Prove e pagamenti fatti con le chiavi di test di Stripe arrivano con `test_mode: true`, esclusi dagli attivatori di produzione.

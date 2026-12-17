@@ -850,6 +850,23 @@ class LU3G_Booking_Calendar {
 			self::done( 'error', $res->get_error_message(), $unit, $month );
 		}
 		LU3G_Booking_Log::add( 'Prezzi e soggiorno cambiati dal calendario' . $who . ': ' . $what . '.' );
+
+		// Beds24 tiene il "Minimum Stay" della camera come soglia: un minimo per periodo più basso viene salvato
+		// ma non vale (0.10.15). Si rilegge il primo giorno e, se il minimo è più alto, lo si dice.
+		if ( isset( $fields['min'] ) && method_exists( $channel, 'room_calendar' ) ) {
+			$check = $channel->room_calendar( $unit, $first, $first );
+			$got   = is_array( $check ) && isset( $check[ $first ] ) ? (int) $check[ $first ]['min'] : 0;
+			if ( $got > $fields['min'] ) {
+				LU3G_Booking_Log::error( sprintf( 'Notti minime non applicate da Beds24 (%s): chieste %d, in vigore %d. Il soggiorno minimo della camera in Beds24 è più alto.', get_the_title( $unit ), $fields['min'], $got ) );
+				self::done(
+					'error',
+					sprintf( __( 'Salvato, ma Beds24 tiene ancora %1$d notti minime invece di %2$d: il "Minimum Stay" della camera in Beds24 (Properties → Rooms → Setup) è più alto e fa da soglia. Abbassalo lì e poi salva di nuovo qui.', 'lu3g-booking' ), $got, $fields['min'] ),
+					$unit,
+					gmdate( 'Y-m', strtotime( $first ) )
+				);
+			}
+		}
+
 		self::done(
 			'ok',
 			sprintf( _n( 'Salvato per %1$d notte: %2$s. Beds24 lo invia ai portali collegati entro qualche minuto.', 'Salvato per %1$d notti: %2$s. Beds24 lo invia ai portali collegati entro qualche minuto.', $nights, 'lu3g-booking' ), $nights, implode( ', ', $parts ) ),
