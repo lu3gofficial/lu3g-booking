@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.10.16
+- **Consenso privacy completo**: in Impostazioni → Generale c'è il campo "Titolare del trattamento" (nome e C.F. o ragione sociale e P.IVA). Se compilato, la casella del modulo diventa "Dichiaro di aver preso visione dell'informativa sulla privacy fornitami dal titolare del trattamento dei dati (…) ai sensi dell'art. 13 del Reg. UE 2016/679 e autorizzo il trattamento dei miei dati personali." con il link all'informativa, in italiano e in inglese. Vuoto: resta "Ho letto e accetto la Privacy Policy".
+
 ## 0.10.15
 - **Calendario → Prezzi e soggiorno**: dopo aver salvato le notti minime il plugin rilegge Beds24. Se Beds24 tiene un minimo più alto (il "Minimum Stay" della camera fa da soglia: un minimo per periodo più basso viene salvato ma non vale), compare un errore che spiega dove abbassarlo, e lo stesso finisce nel Registro. Prima il salvataggio sembrava riuscito.
 

@@ -106,6 +106,21 @@ class LU3G_Booking_Frontend {
 		return '<div class="lu3g-bk lu3g-bk--notice" role="status"><p class="lu3g-bk__notice-title">' . esc_html( $title ) . '</p><p>' . esc_html( $text ) . '</p></div>';
 	}
 
+	/**
+	 * Testo del consenso privacy (0.10.16): [ testo con %s al posto del link, testo del link ].
+	 * Con il titolare impostato: dichiarazione completa ai sensi dell'art. 13 GDPR; altrimenti "Ho letto e accetto la Privacy Policy".
+	 */
+	public static function privacy_text(): array {
+		$holder = trim( str_replace( '%', '', (string) LU3G_Booking_Settings::get( 'privacy_holder' ) ) );
+		if ( '' === $holder ) {
+			/* translators: %s: link alla Privacy Policy */
+			return array( __( 'Ho letto e accetto la %s', 'lu3g-booking' ), __( 'Privacy Policy', 'lu3g-booking' ) );
+		}
+		/* translators: 1: link all'informativa privacy, 2: titolare del trattamento (nome e codice fiscale o P.IVA) */
+		$text = sprintf( __( 'Dichiaro di aver preso visione dell\'%1$s fornitami dal titolare del trattamento dei dati (%2$s) ai sensi dell\'art. 13 del Reg. UE 2016/679 e autorizzo il trattamento dei miei dati personali.', 'lu3g-booking' ), '%s', $holder );
+		return array( $text, __( 'informativa sulla privacy', 'lu3g-booking' ) );
+	}
+
 	public static function max_guests( int $id ): int {
 		return absint( get_post_meta( $id, LU3G_Booking_Settings::meta( 'guests' ), true ) ) ?: 10;
 	}
@@ -248,11 +263,12 @@ class LU3G_Booking_Frontend {
 							<input type="checkbox" name="privacy" value="1" required>
 							<span>
 								<?php
+								list( $ptext, $plink ) = self::privacy_text();
 								$label = $privacy
-									? '<a href="' . esc_url( $privacy ) . '" target="_blank" rel="noopener">' . esc_html__( 'Privacy Policy', 'lu3g-booking' ) . '</a>'
-									: esc_html__( 'Privacy Policy', 'lu3g-booking' );
-								/* translators: %s: link alla Privacy Policy */
-								echo wp_kses_post( sprintf( __( 'Ho letto e accetto la %s', 'lu3g-booking' ), $label ) );
+									? '<a href="' . esc_url( $privacy ) . '" target="_blank" rel="noopener">' . esc_html( $plink ) . '</a>'
+									: esc_html( $plink );
+								$ptext = explode( '%s', $ptext, 2 );
+								echo esc_html( $ptext[0] ) . $label . esc_html( $ptext[1] ?? '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $label già pulito
 								?>
 								*</span>
 						</label>

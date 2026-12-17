@@ -44,6 +44,7 @@ class LU3G_Booking_Settings {
 			'manager_email'       => get_option( 'admin_email' ),
 			'result_page_id'      => 0,             // pagina con lo shortcode [lu3g_booking_result]
 			'privacy_url'         => '',
+			'privacy_holder'      => '',
 			'contact_url'         => '',            // pagina "Scrivici" mostrata negli errori del modulo (vuoto = nessun link)
 			'layout'              => 'wizard',      // wizard (procedura guidata in 4 passi) | classic (modulo su una pagina)
 			// Dashboard nel sito (0.9.0): per amministratori ed editori il pulsante del menu porta alla dashboard
@@ -207,6 +208,9 @@ class LU3G_Booking_Settings {
 		}
 		if ( $has( 'result_page_id' ) ) {
 			$out['result_page_id'] = absint( $in['result_page_id'] );
+		}
+		if ( $has( 'privacy_holder' ) ) {
+			$out['privacy_holder'] = sanitize_text_field( $in['privacy_holder'] );
 		}
 		if ( $has( 'privacy_url' ) ) {
 			$out['privacy_url'] = esc_url_raw( $in['privacy_url'] );
